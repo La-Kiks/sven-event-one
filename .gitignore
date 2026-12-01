@@ -36,3 +36,7 @@ Thumbs.db
 
 # /brag launch video output (generated locally)
 brag-output*/
+
+# Claude Code: commit skills only
+.claude/*
+!.claude/skills/
