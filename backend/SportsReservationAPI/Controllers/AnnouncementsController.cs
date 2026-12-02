@@ -19,7 +19,8 @@ namespace SportsReservationAPI.Controllers
             _announcementService = announcementService;
         }
 
-        // The announcement in progress with its progress, or 204 when there is none.
+        // The latest announcement with its progress (in progress, finished or cancelled),
+        // or 204 when there has never been one.
         [HttpGet("current")]
         public async Task<IActionResult> GetCurrent()
         {
@@ -55,6 +56,31 @@ namespace SportsReservationAPI.Controllers
             try
             {
                 return Ok(await _announcementService.StartAsync(dto.Subject, dto.Message, dto.BatchSize));
+            }
+            catch (AnnouncementConflictException ex)
+            {
+                return Conflict(new { error = ex.Message });
+            }
+        }
+
+        // Sending -> paused: no batch goes out until it is resumed.
+        [HttpPost("{id:int}/pause")]
+        public Task<IActionResult> Pause(int id) => ChangeStatus(() => _announcementService.PauseAsync(id));
+
+        // Paused -> sending: next batch 24 hours after the last one, at once if overdue.
+        [HttpPost("{id:int}/resume")]
+        public Task<IActionResult> Resume(int id) => ChangeStatus(() => _announcementService.ResumeAsync(id));
+
+        // Sending or paused -> cancelled, final.
+        [HttpPost("{id:int}/cancel")]
+        public Task<IActionResult> Cancel(int id) => ChangeStatus(() => _announcementService.CancelAsync(id));
+
+        private async Task<IActionResult> ChangeStatus(Func<Task<AnnouncementProgressDto?>> change)
+        {
+            try
+            {
+                var progress = await change();
+                return progress == null ? NotFound(new { error = "Annonce introuvable." }) : Ok(progress);
             }
             catch (AnnouncementConflictException ex)
             {

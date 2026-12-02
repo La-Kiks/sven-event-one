@@ -11,11 +11,15 @@ namespace SportsReservationAPI.Tests;
 // (RESERVATION_DB_SERVER=test-database, etc. — see docker-compose.yml's
 // `tests` service) already point Program.cs at the dedicated test database.
 // Program.cs's own startup logic (migrate, then dev-admin-seed) runs unmodified
-// against that database. The only override: MailService talks to FakeMailgun
-// instead of the real Mailgun API, so tests can see who was emailed what.
+// against that database. Overrides: MailService talks to FakeMailgun instead of
+// the real Mailgun API, so tests can see who was emailed what; and the app's
+// TimeProvider is a TestClock that tests move forward. The announcement scheduler's
+// timer is off in the test container (ANNOUNCEMENT_SCHEDULER_ENABLED=false in
+// docker-compose.yml): tests call AnnouncementService.RunDueBatchAsync instead.
 public class CustomWebApplicationFactory : WebApplicationFactory<Program>
 {
     public FakeMailgun Mailgun { get; } = new();
+    public TestClock Clock { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -30,6 +34,7 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
             });
             services.AddHttpClient<MailService>()
                 .ConfigurePrimaryHttpMessageHandler(() => Mailgun.CreateHandler());
+            services.AddSingleton<TimeProvider>(Clock);
         });
     }
 }

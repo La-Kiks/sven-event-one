@@ -14,7 +14,7 @@ namespace SportsReservationAPI.Models.Announcement
         public AnnouncementStatus Status { get; set; }
 
         public DateTime StartedAt { get; set; }
-        // Reference for the next batch (a later scheduler sends one 24 hours after it).
+        // Reference for the next batch: AnnouncementScheduler sends one 24 hours after it.
         public DateTime? LastBatchAt { get; set; }
         public int BatchesSent { get; set; }
 
@@ -25,8 +25,15 @@ namespace SportsReservationAPI.Models.Announcement
 
     public enum AnnouncementStatus
     {
-        // In progress: only one announcement may be in progress at a time.
-        Sending
+        // In progress (sending or paused): only one announcement at a time.
+        // Sending: the scheduler sends a batch every 24 hours.
+        Sending,
+        // Paused by the admin: the scheduler skips it until it is resumed.
+        Paused,
+        // Ended: cancelled by the admin (final), or finished when no target team
+        // still has an address not sent successfully, or no target team is left.
+        Cancelled,
+        Finished
     }
 
     // One team targeted by an announcement. No foreign key to Teams on purpose:
