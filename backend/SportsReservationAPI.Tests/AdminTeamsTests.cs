@@ -166,7 +166,7 @@ public class AdminTeamsTests
     {
         var adminJwt = await _fixture.GetAdminJwtAsync();
 
-        var pending1Email = ApiTestFixture.UniqueEmail("bulk-pending1");
+        var pending1Email = FakeMailgun.FailingEmail("bulk-pending1");
         await _fixture.Client.PostAsJsonAsync("/api/teams/create-team", new
         {
             teamDto = new { teamName = "BulkPendingTeamOne", version = "short", administration = "none" },
@@ -177,7 +177,7 @@ public class AdminTeamsTests
             }
         });
 
-        var pending2Email = ApiTestFixture.UniqueEmail("bulk-pending2");
+        var pending2Email = FakeMailgun.FailingEmail("bulk-pending2");
         await _fixture.Client.PostAsJsonAsync("/api/teams/create-team", new
         {
             teamDto = new { teamName = "BulkPendingTeamTwo", version = "short", administration = "none" },
@@ -200,9 +200,8 @@ public class AdminTeamsTests
         var teamOneResult = resultList.First(r => r.GetProperty("teamName").GetString() == "BulkPendingTeamOne");
         var teamTwoResult = resultList.First(r => r.GetProperty("teamName").GetString() == "BulkPendingTeamTwo");
 
-        // Mailgun isn't configured in the test environment (see docker-compose.yml's
-        // `tests` service — no MAILGUN_* vars), so every send reports "failed" here.
-        // That's expected and still proves the endpoint processed each pending team
+        // Both participant 1 addresses are refused by FakeMailgun, so every send reports
+        // "failed" here. That's expected and still proves the endpoint processed each pending team
         // individually and reported per-team status instead of crashing the whole
         // batch. The DB assertions below prove phase 1 (account preparation) worked
         // regardless of phase 2 (the simulated mail outage).

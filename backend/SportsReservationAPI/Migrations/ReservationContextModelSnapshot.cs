@@ -22,6 +22,96 @@ namespace SportsReservationAPI.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("SportsReservationAPI.Models.Announcement.Announcement", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("BatchSize")
+                        .HasColumnType("int");
+
+                    b.Property<int>("BatchesSent")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("LastBatchAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("StartedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Status");
+
+                    b.ToTable("Announcements");
+                });
+
+            modelBuilder.Entity("SportsReservationAPI.Models.Announcement.AnnouncementDelivery", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AnnouncementId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<DateTime>("LastAttemptAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("LastError")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("Sent")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("TeamId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AnnouncementId", "Email")
+                        .IsUnique();
+
+                    b.ToTable("AnnouncementDeliveries");
+                });
+
+            modelBuilder.Entity("SportsReservationAPI.Models.Announcement.AnnouncementTarget", b =>
+                {
+                    b.Property<int>("AnnouncementId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TeamId")
+                        .HasColumnType("int");
+
+                    b.HasKey("AnnouncementId", "TeamId");
+
+                    b.ToTable("AnnouncementTargets");
+                });
+
             modelBuilder.Entity("SportsReservationAPI.Models.Player.Player", b =>
                 {
                     b.Property<int>("Id")
@@ -147,6 +237,24 @@ namespace SportsReservationAPI.Migrations
                     b.ToTable("Users");
                 });
 
+            modelBuilder.Entity("SportsReservationAPI.Models.Announcement.AnnouncementDelivery", b =>
+                {
+                    b.HasOne("SportsReservationAPI.Models.Announcement.Announcement", null)
+                        .WithMany("Deliveries")
+                        .HasForeignKey("AnnouncementId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SportsReservationAPI.Models.Announcement.AnnouncementTarget", b =>
+                {
+                    b.HasOne("SportsReservationAPI.Models.Announcement.Announcement", null)
+                        .WithMany("Targets")
+                        .HasForeignKey("AnnouncementId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("SportsReservationAPI.Models.Player.Player", b =>
                 {
                     b.HasOne("SportsReservationAPI.Models.Team.Team", "Team")
@@ -166,6 +274,13 @@ namespace SportsReservationAPI.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("Team");
+                });
+
+            modelBuilder.Entity("SportsReservationAPI.Models.Announcement.Announcement", b =>
+                {
+                    b.Navigation("Deliveries");
+
+                    b.Navigation("Targets");
                 });
 
             modelBuilder.Entity("SportsReservationAPI.Models.Team.Team", b =>

@@ -73,8 +73,9 @@ Build the URL yourself: `http://localhost:<UI_PORT>/activer-compte?token=<Verifi
 1. Log in as admin, click **Annonce** in the top bar.
 2. Fill **Objet** and **Message** (two paragraphs separated by a blank line, plus a `https://` link).
 3. **Envoyer un test** to your own address. Check the email: "Bonjour," greeting, two paragraphs, a clickable link, the "Vous recevez cet email…" footer. With Mailgun unconfigured, a red error shows instead.
-4. **Envoyer à tous les participants**: the confirm dialog shows a count. In dev only (seeded `@example.com` players), confirm and check the "envoyé(s) / échec(s)" summary.
-5. As a participant, open `/annonce`: you're sent to `/mon-equipe`.
+4. Change **Équipes par lot** (default 20): the line below updates the teams, distinct addresses, batches and days. 0 or 101 shows an error and disables the start button.
+5. **Démarrer l'annonce**: the confirm box shows teams, addresses and days. In dev only (seeded `@example.com` players), use a small batch size, confirm, and check that the page switches to the progress view: "Lot 1 sur n", teams reached out of the total, start time (Paris time), failed addresses, and the locked text. Reload: the progress view stays. Only one announcement can be in progress; there is no cancel yet, so clear it in the dev database (`DELETE FROM Announcements`) to compose another.
+6. As a participant, open `/annonce`: you're sent to `/mon-equipe`.
 
 ## 10. Login lockout and event date
 

@@ -3,7 +3,7 @@ import { Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../core/runtime-env';
 
-import { AnnouncementSendResult } from '../models/announcement-send-result';
+import { AnnouncementPreview, AnnouncementProgress } from '../models/announcement';
 
 @Injectable({ providedIn: 'root' })
 export class AnnouncementService {
@@ -12,15 +12,21 @@ export class AnnouncementService {
 
     constructor(private http: HttpClient) { }
 
+    // null when no announcement is in progress (the API answers 204).
+    getCurrent(): Observable<AnnouncementProgress | null> {
+        return this.http.get<AnnouncementProgress | null>(`${this.apiUrl}/current`);
+    }
+
+    preview(batchSize: number): Observable<AnnouncementPreview> {
+        return this.http.get<AnnouncementPreview>(`${this.apiUrl}/preview`, { params: { batchSize } });
+    }
+
     sendTest(subject: string, message: string, toEmail: string): Observable<unknown> {
         return this.http.post(`${this.apiUrl}/test`, { subject, message, toEmail });
     }
 
-    getRecipientCount(): Observable<{ count: number }> {
-        return this.http.get<{ count: number }>(`${this.apiUrl}/recipients`);
-    }
-
-    sendToAll(subject: string, message: string): Observable<AnnouncementSendResult> {
-        return this.http.post<AnnouncementSendResult>(`${this.apiUrl}/send`, { subject, message });
+    // Saves the announcement and sends its first batch at once.
+    start(subject: string, message: string, batchSize: number): Observable<AnnouncementProgress> {
+        return this.http.post<AnnouncementProgress>(`${this.apiUrl}/start`, { subject, message, batchSize });
     }
 }
