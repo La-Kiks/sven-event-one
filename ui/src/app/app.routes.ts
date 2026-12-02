@@ -8,6 +8,7 @@ import { LoginComponent } from './pages/login/login.component';
 import { TeamsComponent } from './pages/teams/teams.component';
 import { PlayersComponent } from './pages/players/players.component';
 import { AuthGuard } from './services/auth/auth.guard';
+import { USER_ROLE } from './models/user-role';
 import { NotFoundComponent } from './pages/not-found/not-found.component';
 import { ActivateAccountComponent } from './pages/activate-account/activate-account.component';
 import { MyTeamComponent } from './pages/my-team/my-team.component';
@@ -24,10 +25,10 @@ export const routes: Routes = [
     { path: "login", component: LoginComponent },
     { path: "mot-de-passe-oublie", component: ForgotPasswordComponent },
     { path: "activer-compte", component: ActivateAccountComponent },
-    { path: "mon-equipe", component: MyTeamComponent, canActivate: [AuthGuard], data: { role: 'User' } },
-    { path: "teams", component: TeamsComponent, canActivate: [AuthGuard], data: { role: 'Admin' } },
-    { path: "players", component: PlayersComponent, canActivate: [AuthGuard], data: { role: 'Admin' } },
-    { path: "annonce", component: AnnouncementComponent, canActivate: [AuthGuard], data: { role: 'Admin' } },
+    { path: "mon-equipe", component: MyTeamComponent, canActivate: [AuthGuard], data: { role: USER_ROLE.user } },
+    { path: "teams", component: TeamsComponent, canActivate: [AuthGuard], data: { role: USER_ROLE.admin } },
+    { path: "players", component: PlayersComponent, canActivate: [AuthGuard], data: { role: USER_ROLE.admin } },
+    { path: "annonce", component: AnnouncementComponent, canActivate: [AuthGuard], data: { role: USER_ROLE.admin } },
     { path: "desabonnement", component: UnsubscribeComponent },
     { path: '**', component: NotFoundComponent },
 ];

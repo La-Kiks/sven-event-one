@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { ActivatedRouteSnapshot, CanActivate, Router } from '@angular/router';
 import { AuthService } from './auth.service';
+import { USER_ROLE } from '../../models/user-role';
 
 @Injectable({ providedIn: 'root' })
 export class AuthGuard implements CanActivate {
@@ -18,7 +19,7 @@ export class AuthGuard implements CanActivate {
 
     if (requiredRole && role !== requiredRole) {
       // Logged in, wrong role — send them to their own home instead of /login to avoid a loop.
-      this.router.navigate([role === 'Admin' ? '/teams' : '/mon-equipe']);
+      this.router.navigate([role === USER_ROLE.admin ? '/teams' : '/mon-equipe']);
       return false;
     }
 

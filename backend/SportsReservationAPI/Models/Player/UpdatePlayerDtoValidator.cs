@@ -7,7 +7,6 @@ namespace SportsReservationAPI.Models.Player
         // Mirrors the option values in inscription-form.component.html — see the
         // matching comment in CreatePlayerDtoValidator for why this isn't just
         // NotEmpty().
-        private static readonly HashSet<string> ValidCategories = ["man", "woman", "mixt"];
         private static readonly HashSet<string> ValidOutfits = ["yes", "lend", "no"];
 
         public UpdatePlayerDtoValidator()
@@ -33,7 +32,7 @@ namespace SportsReservationAPI.Models.Player
 
             RuleFor(p => p.Category)
                 .NotEmpty().WithMessage("Category is required.")
-                .Must(ValidCategories.Contains).WithMessage("Category must be one of: man, woman, mixt.");
+                .Must(Categories.All.Contains).WithMessage("Category must be one of: man, woman, mixt.");
 
             RuleFor(p => p.Outfit)
                 .NotEmpty().WithMessage("Outfit is required.")

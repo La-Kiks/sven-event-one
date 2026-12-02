@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 using SportsReservationAPI.Exceptions;
 using SportsReservationAPI.Models.Team;
 using SportsReservationAPI.Models.Player;
+using SportsReservationAPI.Models.User;
 using SportsReservationAPI.Services;
 
 namespace SportsReservationAPI.Controllers
@@ -73,7 +74,7 @@ namespace SportsReservationAPI.Controllers
         }
 
         [HttpGet("{teamId}")]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = UserRoles.Admin)]
         public async Task<ActionResult<TeamDto>> GetTeam(int teamId)
         {
             var team = await _teamService.GetTeamWithPlayersAsync(teamId);
@@ -87,7 +88,7 @@ namespace SportsReservationAPI.Controllers
         }
 
         [HttpGet("teams")]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = UserRoles.Admin)]
         public async Task<ActionResult<List<TeamDto>>> GetAllTeams()
         {
             var teams = await _teamService.GetAllTeamsWithPlayersAsync();
@@ -96,7 +97,7 @@ namespace SportsReservationAPI.Controllers
 
         // ── Protected: DELETE /api/Teams/{teamId} ─────────────────────────────────
         [HttpDelete("{teamId}")]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = UserRoles.Admin)]
         public async Task<IActionResult> DeleteTeam(int teamId)
         {
             try
@@ -115,7 +116,7 @@ namespace SportsReservationAPI.Controllers
 
         // ── Protected: PATCH /api/Teams/{teamId}/payment ──────────────────────────
         [HttpPatch("{teamId}/payment")]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = UserRoles.Admin)]
         public async Task<IActionResult> UpdatePaymentStatus(int teamId, [FromBody] UpdatePaymentDto dto)
         {
             var updated = await _teamService.UpdatePaymentStatusAsync(teamId, dto.IsPaid);
@@ -129,7 +130,7 @@ namespace SportsReservationAPI.Controllers
         // Creates an account for a team that doesn't have one yet (backfill), or resends
         // a fresh activation link for one that was never activated.
         [HttpPost("{teamId}/create-account")]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = UserRoles.Admin)]
         public async Task<IActionResult> CreateAccount(int teamId)
         {
             try
@@ -150,7 +151,7 @@ namespace SportsReservationAPI.Controllers
         // ── Protected: POST /api/Teams/create-account-bulk ─────────────────────────
         // Sends activation emails to every team still missing a verified account.
         [HttpPost("create-account-bulk")]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = UserRoles.Admin)]
         public async Task<IActionResult> CreateAccountsBulk()
         {
             var results = await _userService.CreateAccountsForPendingTeamsAsync();
@@ -159,7 +160,7 @@ namespace SportsReservationAPI.Controllers
 
         // ── Protected: GET /api/Teams/my-team ──────────────────────────────────────
         [HttpGet("my-team")]
-        [Authorize(Roles = "User")]
+        [Authorize(Roles = UserRoles.User)]
         public async Task<ActionResult<TeamDto>> GetMyTeam()
         {
             var userId = GetCurrentUserId();
@@ -174,7 +175,7 @@ namespace SportsReservationAPI.Controllers
 
         // ── Protected: PUT /api/Teams/my-team ──────────────────────────────────────
         [HttpPut("my-team")]
-        [Authorize(Roles = "User")]
+        [Authorize(Roles = UserRoles.User)]
         public async Task<IActionResult> UpdateMyTeam([FromBody] UpdateTeamWithPlayersDto dto)
         {
             if (!ModelState.IsValid)

@@ -5,6 +5,7 @@ import { Subscription } from 'rxjs';
 import { ModalComponent, StatusType } from '../modal/modal.component';
 import { CreateTeamWithPlayersRequest } from '../../../models/create-team-request';
 import { TeamService } from '../../../services/team.service';
+import { CATEGORY_LABELS, CATEGORY_OPTIONS } from '../../../models/category';
 
 const FORM_STORAGE_KEY = 'inscription-form-draft';
 
@@ -56,7 +57,8 @@ export class InscriptionFormComponent implements OnInit, OnDestroy {
   currentStep = 1;
   isSubmitting = false;
 
-  readonly categoryLabels: Record<string, string> = { man: 'Homme', woman: 'Femme', mixt: 'Mixte' };
+  readonly categoryOptions = CATEGORY_OPTIONS;
+  readonly categoryLabels = CATEGORY_LABELS;
   readonly outfitLabels: Record<string, string> = {
     yes: "Oui, j'ai ma tenue.",
     lend: "Oui, j'ai besoin qu'on m'en prête une.",
