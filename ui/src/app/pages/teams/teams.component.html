@@ -24,7 +24,7 @@
             <span class="count" *ngIf="!isLoading && !error">{{ teams.length }} équipes · {{ totalPlayers }}
                 joueurs</span>
             <button class="bulk-send-trigger-btn" *ngIf="!isLoading && !error && pendingAccountsCount > 0"
-                (click)="openBulkConfirm()">
+                (click)="bulkActivation.openConfirm()">
                 Envoyer les emails d'activation ({{ pendingAccountsCount }} en attente)
             </button>
         </div>
@@ -49,33 +49,8 @@
             </div>
         </div>
 
-        <div class="delete-confirm" *ngIf="showBulkConfirm">
-            <p class="confirm-text">
-                <strong>{{ pendingAccountsCount }}</strong> équipe(s) vont recevoir un email d'activation. Continuer
-                ?
-            </p>
-            <div class="confirm-error" *ngIf="bulkError">{{ bulkError }}</div>
-            <div class="confirm-actions">
-                <button class="confirm-cancel-btn" (click)="cancelBulkConfirm()"
-                    [disabled]="isSendingBulk">Annuler</button>
-                <button class="confirm-delete-btn" (click)="sendBulkActivationEmails()" [disabled]="isSendingBulk">
-                    {{ isSendingBulk ? 'Envoi en cours...' : "Confirmer l'envoi" }}
-                </button>
-            </div>
-        </div>
-
-        <div class="delete-confirm" *ngIf="bulkResults">
-            <p class="confirm-text">
-                <strong>{{ bulkResults.length }}</strong> équipe(s) traitées :
-                {{ bulkResultsSentCount() }} envoyé(s), {{ bulkResultsFailedCount() }} échec(s).
-            </p>
-            <ul *ngIf="bulkResultsFailedCount() > 0">
-                <li *ngFor="let r of failedResults()">{{ r.teamName }} : {{ r.error }}</li>
-            </ul>
-            <div class="confirm-actions">
-                <button class="confirm-cancel-btn" (click)="bulkResults = null">Fermer</button>
-            </div>
-        </div>
+        <app-bulk-activation #bulkActivation [pendingCount]="pendingAccountsCount"
+            (accountsSent)="onBulkAccountsSent($event)"></app-bulk-activation>
 
         <div class="loading-state" *ngIf="isLoading">
             <div class="pulse-row" *ngFor="let i of [1,2,3]"></div>
@@ -83,199 +58,14 @@
 
         <div class="error-state" *ngIf="error">{{ error }}</div>
 
-        <div class="table-wrapper" *ngIf="!isLoading && !error">
-            <table class="teams-table">
-                <thead>
-                    <tr>
-                        <th class="sortable" tabindex="0" role="columnheader"
-                            [attr.aria-sort]="getAriaSort('name')" (click)="sort('name')"
-                            (keydown)="onSortKeydown($event, 'name')">
-                            Équipe <span class="sort-icon">{{ getSortIcon('name') }}</span>
-                        </th>
-                        <th class="sortable" tabindex="0" role="columnheader"
-                            [attr.aria-sort]="getAriaSort('category')" (click)="sort('category')"
-                            (keydown)="onSortKeydown($event, 'category')">
-                            Catégorie <span class="sort-icon">{{ getSortIcon('category') }}</span>
-                        </th>
-                        <th class="sortable" tabindex="0" role="columnheader"
-                            [attr.aria-sort]="getAriaSort('version')" (click)="sort('version')"
-                            (keydown)="onSortKeydown($event, 'version')">
-                            Version <span class="sort-icon">{{ getSortIcon('version') }}</span>
-                        </th>
-                        <th class="sortable" tabindex="0" role="columnheader"
-                            [attr.aria-sort]="getAriaSort('administration')" (click)="sort('administration')"
-                            (keydown)="onSortKeydown($event, 'administration')">
-                            Administration <span class="sort-icon">{{ getSortIcon('administration') }}</span>
-                        </th>
-                        <th>Paiement</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr *ngFor="let team of sortedTeams; let i = index" (click)="openPanel(team.id)"
-                        (keydown.enter)="openPanel(team.id)" tabindex="0" role="button"
-                        [attr.aria-label]="'Voir l\'équipe ' + team.name"
-                        [class.active]="selectedTeam?.id === team.id">
-                        <td class="name-cell">
-                            <span class="team-index">{{ (i + 1).toString().padStart(2, '0') }}</span>
-                            <span class="team-name">{{ team.name }}</span>
-                        </td>
-                        <td>
-                            <span class="category-badge" [ngClass]="team.category">
-                                {{ getCategoryLabel(team.category) }}
-                            </span>
-                        </td>
-                        <td class="team-meta">{{ team.version === 'short' ? 'Court' : 'Long' }}</td>
-                        <td class="team-meta">{{ getAdminLabel(team.administration) }}</td>
-                        <td>
-                            <span class="team-badge paid" *ngIf="team.isPaid">Payé</span>
-                            <span class="team-badge unpaid" *ngIf="!team.isPaid">Non payé</span>
-                        </td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
+        <app-teams-table *ngIf="!isLoading && !error" [teams]="teams" [selectedTeamId]="selectedTeam?.id ?? null"
+            (teamSelected)="openPanel($event)"></app-teams-table>
     </main>
 
-    <!-- Backdrop -->
-    <div class="backdrop" *ngIf="isPanelOpen" (click)="closePanel()"></div>
-
-    <!-- Slide-in panel -->
-    <aside class="detail-panel" [class.open]="isPanelOpen">
-
-        <div class="panel-header">
-            <button class="close-btn" (click)="closePanel()">✕</button>
-            <h2 *ngIf="selectedTeam">{{ selectedTeam.name }}</h2>
-            <h2 *ngIf="!selectedTeam && isPanelLoading">Chargement...</h2>
-            <button *ngIf="selectedTeam && !isPanelLoading" class="delete-btn" (click)="confirmDelete()">
-                Supprimer
-            </button>
-        </div>
-
-        <!-- Loading -->
-        <div class="panel-loading" *ngIf="isPanelLoading">
-            <div class="pulse-row" *ngFor="let i of [1,2,3,4]"></div>
-        </div>
-
-        <!-- Error -->
-        <div class="panel-error" *ngIf="panelError">{{ panelError }}</div>
-
-        <!-- Delete confirmation -->
-        <div class="delete-confirm" *ngIf="showDeleteConfirm && selectedTeam">
-            <p class="confirm-text">
-                Supprimer <strong>{{ selectedTeam.name }}</strong> et tous ses joueurs ? Cette action est
-                irréversible.
-            </p>
-            <div class="confirm-error" *ngIf="deleteError">{{ deleteError }}</div>
-            <div class="confirm-actions">
-                <button class="confirm-cancel-btn" (click)="cancelDelete()" [disabled]="isDeleting">Annuler</button>
-                <button class="confirm-delete-btn" (click)="deleteTeam()" [disabled]="isDeleting">
-                    {{ isDeleting ? 'Suppression...' : 'Oui, supprimer' }}
-                </button>
-            </div>
-        </div>
-
-        <!-- Content -->
-        <div class="panel-content" *ngIf="selectedTeam && !isPanelLoading && !showDeleteConfirm">
-
-            <!-- Team info -->
-            <section class="info-section">
-                <div class="info-row">
-                    <span class="info-label">Catégorie</span>
-                    <span class="info-value">
-                        <span class="category-badge" [ngClass]="selectedTeam.category">
-                            {{ getCategoryLabel(selectedTeam.category) }}
-                        </span>
-                    </span>
-                </div>
-                <div class="info-row">
-                    <span class="info-label">Version</span>
-                    <span class="info-value">{{ selectedTeam.version === 'short' ? 'Court' : 'Long' }}</span>
-                </div>
-                <div class="info-row">
-                    <span class="info-label">Administration</span>
-                    <span class="info-value">{{ getAdminLabel(selectedTeam.administration) }}</span>
-                </div>
-                <div class="info-row payment-row">
-                    <span class="info-label">Paiement</span>
-                    <span class="info-value">
-                        <button type="button" class="team-badge paid clickable"
-                            *ngIf="selectedTeam.isPaid && !pendingPaymentConfirm" (click)="requestPaymentToggle()"
-                            title="Cliquer pour marquer comme non payé">✓ Payé</button>
-                        <button type="button" class="team-badge unpaid clickable"
-                            *ngIf="!selectedTeam.isPaid && !pendingPaymentConfirm" (click)="requestPaymentToggle()"
-                            title="Cliquer pour marquer comme payé">✗ Non payé</button>
-                        <span class="team-badge" *ngIf="pendingPaymentConfirm" [class.paid]="selectedTeam.isPaid"
-                            [class.unpaid]="!selectedTeam.isPaid">
-                            {{ selectedTeam.isPaid ? '✓ Payé' : '✗ Non payé' }}
-                        </span>
-                    </span>
-                </div>
-                <div class="payment-confirm-callout" *ngIf="pendingPaymentConfirm"
-                    [class.payment-confirm-callout--to-paid]="!selectedTeam.isPaid"
-                    [class.payment-confirm-callout--to-unpaid]="selectedTeam.isPaid">
-                    <p class="payment-confirm-text">
-                        Marquer <strong>{{ selectedTeam.name }}</strong> comme
-                        <strong>{{ selectedTeam.isPaid ? 'non payée' : 'payée' }}</strong> ? Ceci modifie le statut
-                        financier réel de l'équipe.
-                    </p>
-                    <div class="payment-error" *ngIf="paymentError">{{ paymentError }}</div>
-                    <div class="confirm-actions">
-                        <button class="payment-confirm-no" (click)="cancelPaymentToggle()"
-                            [disabled]="isTogglingPayment">Annuler</button>
-                        <button class="payment-confirm-yes" (click)="togglePayment(selectedTeam)"
-                            [disabled]="isTogglingPayment">
-                            {{ isTogglingPayment ? '...' : (selectedTeam.isPaid ? 'Confirmer : marquer non payée' :
-                            'Confirmer : marquer payée') }}
-                        </button>
-                    </div>
-                </div>
-                <div class="info-row">
-                    <span class="info-label">Joueurs</span>
-                    <span class="info-value">{{ selectedTeam.players.length }}</span>
-                </div>
-                <div class="info-row">
-                    <span class="info-label">Compte</span>
-                    <span class="info-value">
-                        <span class="team-badge paid" *ngIf="selectedTeam.accountVerified">✓ Activé</span>
-                        <span class="team-badge unpaid" *ngIf="!selectedTeam.accountVerified">
-                            {{ selectedTeam.hasAccount ? 'En attente d\'activation' : 'Aucun compte' }}
-                        </span>
-                    </span>
-                </div>
-            </section>
-
-            <section class="info-section" *ngIf="!selectedTeam.accountVerified">
-                <div class="confirm-error" *ngIf="createAccountError">{{ createAccountError }}</div>
-                <div class="confirm-text" *ngIf="createAccountMessage">{{ createAccountMessage }}</div>
-                <button class="confirm-cancel-btn" (click)="createAccount(selectedTeam)" [disabled]="isCreatingAccount">
-                    {{ isCreatingAccount ? 'Envoi...' : (selectedTeam.hasAccount ? "Renvoyer l'email d'activation" : "Créer le compte") }}
-                </button>
-            </section>
-
-            <!-- Players list -->
-            <section class="players-section">
-                <h3 class="section-title">Joueurs</h3>
-                <div class="player-card" *ngFor="let player of selectedTeam.players">
-                    <div class="player-main">
-                        <span class="player-name">{{ player.firstName }} {{ player.lastName }}</span>
-                        <span class="category-badge" [ngClass]="player.category">
-                            {{ getCategoryLabel(player.category) }}
-                        </span>
-                    </div>
-                    <div class="player-meta">
-                        <span>{{ player.email }}</span>
-                        <span>{{ player.phoneNumber }}</span>
-                    </div>
-                    <div class="player-tags">
-                        <span class="tag" *ngIf="player.volunteer">Bénévole</span>
-                        <span class="tag" *ngIf="player.acceptMails">Actus par mail</span>
-                        <span class="tag outfit" *ngIf="getOutfitTagLabel(player.outfit) as outfitTag">{{ outfitTag
-                            }}</span>
-                    </div>
-                </div>
-            </section>
-
-        </div>
-    </aside>
+    <!-- Backdrop + slide-in panel -->
+    <app-team-detail-panel [open]="isPanelOpen" [team]="selectedTeam" [loading]="isPanelLoading"
+        [error]="panelError" (closed)="closePanel()" (deleted)="onTeamDeleted($event)"
+        (paymentChanged)="onPaymentChanged($event)" (accountCreated)="onAccountCreated($event)">
+    </app-team-detail-panel>
 
 </div>

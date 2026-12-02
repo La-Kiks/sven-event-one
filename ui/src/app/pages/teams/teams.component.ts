@@ -3,15 +3,17 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { AuthService } from '../../services/auth/auth.service';
 import { TeamService } from '../../services/team.service';
-import { CATEGORY_LABELS } from '../../models/category';
-import { BULK_SEND_STATUS } from '../../models/bulk-send-status';
-import { BulkAccountResult } from '../../models/bulk-account-result';
 import { TeamDto as Team } from '../../models/team-dto';
+import { TeamsTableComponent } from './teams-table/teams-table.component';
+import { TeamDetailPanelComponent } from './team-detail-panel/team-detail-panel.component';
+import { BulkActivationComponent } from './bulk-activation/bulk-activation.component';
 
+// Admin teams page: loads the teams and the selected team, shows the summary,
+// and wires the table, the detail panel and the bulk activation together.
 @Component({
   selector: 'app-teams',
   standalone: true,
-  imports: [CommonModule, RouterModule],
+  imports: [CommonModule, RouterModule, TeamsTableComponent, TeamDetailPanelComponent, BulkActivationComponent],
   templateUrl: './teams.component.html',
   styleUrls: ['./teams.component.scss']
 })
@@ -19,9 +21,6 @@ export class TeamsComponent implements OnInit, AfterViewInit, OnDestroy {
   @ViewChild('topBar') topBarRef?: ElementRef<HTMLElement>;
   private topBarResizeObserver?: ResizeObserver;
 
-  sortField: 'name' | 'version' | 'administration' | 'category' = 'name'; // ← category added
-  sortDir: 'asc' | 'desc' = 'asc';
-  sortedTeams: Team[] = [];
   teams: Team[] = [];
   isLoading = true;
   error = '';
@@ -32,27 +31,6 @@ export class TeamsComponent implements OnInit, AfterViewInit, OnDestroy {
   isPanelOpen = false;
   isPanelLoading = false;
   panelError = '';
-
-  // Delete state
-  showDeleteConfirm = false;
-  isDeleting = false;
-  deleteError = '';
-
-  // Payment toggle state
-  pendingPaymentConfirm = false;
-  isTogglingPayment = false;
-  paymentError = '';
-
-  // Account creation state
-  isCreatingAccount = false;
-  createAccountMessage = '';
-  createAccountError = '';
-
-  // Bulk account creation state
-  isSendingBulk = false;
-  showBulkConfirm = false;
-  bulkResults: BulkAccountResult[] | null = null;
-  bulkError = '';
 
   constructor(
     private teamService: TeamService,
@@ -68,6 +46,7 @@ export class TeamsComponent implements OnInit, AfterViewInit, OnDestroy {
     // The slide-in panel/backdrop offset needs the top bar's *actual* rendered
     // height, not a static SCSS constant — on mobile the bar wraps to multiple
     // lines and a fixed offset would let the panel overlap or gap from it.
+    // The custom property is inherited by the detail panel component.
     if (!this.topBarRef) return;
     const topBarEl = this.topBarRef.nativeElement;
     const updateHeight = () => {
@@ -87,7 +66,6 @@ export class TeamsComponent implements OnInit, AfterViewInit, OnDestroy {
     this.teamService.getAll().subscribe({
       next: (data) => {
         this.teams = data;
-        this.applySort();
         this.isLoading = false;
 
         const deepLinkedTeamId = Number(this.route.snapshot.queryParamMap.get('teamId'));
@@ -111,12 +89,8 @@ export class TeamsComponent implements OnInit, AfterViewInit, OnDestroy {
     return this.teams.filter(t => t.isPaid).length;
   }
 
-  getOutfitTagLabel(value: string): string | null {
-    const labels: Record<string, string> = {
-      yes: 'Tenue : oui',
-      lend: 'Tenue : à prêter',
-    };
-    return labels[value] ?? null;
+  get pendingAccountsCount(): number {
+    return this.teams.filter(t => !t.accountVerified).length;
   }
 
   openPanel(teamId: number): void {
@@ -124,12 +98,6 @@ export class TeamsComponent implements OnInit, AfterViewInit, OnDestroy {
     this.isPanelLoading = true;
     this.panelError = '';
     this.selectedTeam = null;
-    this.showDeleteConfirm = false;
-    this.deleteError = '';
-    this.createAccountMessage = '';
-    this.createAccountError = '';
-    this.pendingPaymentConfirm = false;
-    this.paymentError = '';
 
     this.teamService.getById(teamId).subscribe({
       next: (data) => {
@@ -145,192 +113,30 @@ export class TeamsComponent implements OnInit, AfterViewInit, OnDestroy {
 
   closePanel(): void {
     this.isPanelOpen = false;
-    this.showDeleteConfirm = false;
-    this.deleteError = '';
-    this.pendingPaymentConfirm = false;
-    this.paymentError = '';
+    // Keep the team rendered while the panel slides out.
     setTimeout(() => this.selectedTeam = null, 300);
   }
 
-  confirmDelete(): void {
-    this.showDeleteConfirm = true;
-    this.deleteError = '';
+  onTeamDeleted(teamId: number): void {
+    this.teams = this.teams.filter(t => t.id !== teamId);
+    this.closePanel();
   }
 
-  cancelDelete(): void {
-    this.showDeleteConfirm = false;
-    this.deleteError = '';
+  // Only the panel's own copy is updated, as before the split: the table row and
+  // the "Payées" count keep the old value until the page is reloaded.
+  onPaymentChanged(change: { teamId: number; isPaid: boolean }): void {
+    if (this.selectedTeam?.id === change.teamId) this.selectedTeam.isPaid = change.isPaid;
   }
 
-  deleteTeam(): void {
-    if (!this.selectedTeam) return;
-    this.isDeleting = true;
-    this.deleteError = '';
-
-    this.teamService.deleteTeam(this.selectedTeam.id).subscribe({
-      next: () => {
-        this.teams = this.teams.filter(t => t.id !== this.selectedTeam!.id);
-        this.applySort();
-        this.closePanel();
-        this.isDeleting = false;
-      },
-      error: () => {
-        this.deleteError = 'Échec de la suppression de l\'équipe. Réessayez.';
-        this.isDeleting = false;
-      }
-    });
+  onAccountCreated(teamId: number): void {
+    if (this.selectedTeam?.id === teamId) this.selectedTeam.hasAccount = true;
   }
 
-  getAdminLabel(value: string): string {
-    const labels: Record<string, string> = {
-      none: 'Autre',
-      gendarmerie: 'Gendarmerie',
-      militaire: 'Militaire',
-      penitancier: 'Pénitancier',
-      municipale: 'Police Municipale',
-      nationale: 'Police Nationale',
-      pompier: 'Pompier'
-    };
-    return labels[value] ?? value;
-  }
-
-  getCategoryLabel(value: string): string {
-    return CATEGORY_LABELS[value] ?? value;
-  }
-
-  sort(field: 'name' | 'version' | 'administration' | 'category'): void {
-    if (this.sortField === field) {
-      this.sortDir = this.sortDir === 'asc' ? 'desc' : 'asc';
-    } else {
-      this.sortField = field;
-      this.sortDir = 'asc';
+  onBulkAccountsSent(teamIds: number[]): void {
+    for (const teamId of teamIds) {
+      const team = this.teams.find(t => t.id === teamId);
+      if (team) team.hasAccount = true;
+      if (this.selectedTeam?.id === teamId) this.selectedTeam.hasAccount = true;
     }
-    this.applySort();
-  }
-
-  applySort(): void {
-    this.sortedTeams = [...this.teams].sort((a, b) => {
-      const cmp = String(a[this.sortField]).localeCompare(String(b[this.sortField]));
-      return this.sortDir === 'asc' ? cmp : -cmp;
-    });
-  }
-
-  getSortIcon(field: 'name' | 'version' | 'administration' | 'category'): string {
-    if (this.sortField !== field) return '↕';
-    return this.sortDir === 'asc' ? '↑' : '↓';
-  }
-
-  onSortKeydown(event: KeyboardEvent, field: 'name' | 'version' | 'administration' | 'category'): void {
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      this.sort(field);
-    }
-  }
-
-  getAriaSort(field: 'name' | 'version' | 'administration' | 'category'): 'ascending' | 'descending' | 'none' {
-    if (this.sortField !== field) return 'none';
-    return this.sortDir === 'asc' ? 'ascending' : 'descending';
-  }
-
-  requestPaymentToggle(): void {
-    this.pendingPaymentConfirm = true;
-    this.paymentError = '';
-  }
-
-  cancelPaymentToggle(): void {
-    this.pendingPaymentConfirm = false;
-    this.paymentError = '';
-  }
-
-  togglePayment(team: Team): void {
-    if (this.isTogglingPayment) return;
-
-    this.isTogglingPayment = true;
-    this.paymentError = '';
-    const newValue = !team.isPaid;
-
-    this.teamService.setPaymentStatus(team.id, newValue).subscribe({
-      next: () => {
-        team.isPaid = newValue;
-        if (this.selectedTeam?.id === team.id)
-          this.selectedTeam.isPaid = newValue;
-        this.isTogglingPayment = false;
-        this.pendingPaymentConfirm = false;
-      },
-      error: () => {
-        this.isTogglingPayment = false;
-        this.paymentError = "Échec de la mise à jour du statut de paiement. Réessayez.";
-      }
-    });
-  }
-
-  createAccount(team: Team): void {
-    this.isCreatingAccount = true;
-    this.createAccountMessage = '';
-    this.createAccountError = '';
-
-    this.teamService.createAccount(team.id).subscribe({
-      next: () => {
-        this.isCreatingAccount = false;
-        this.createAccountMessage = "Email d'activation envoyé.";
-        team.hasAccount = true;
-        if (this.selectedTeam?.id === team.id) this.selectedTeam.hasAccount = true;
-      },
-      error: (err) => {
-        this.isCreatingAccount = false;
-        this.createAccountError = err.status === 409
-          ? 'Ce compte est déjà activé.'
-          : "Échec de l'envoi de l'email d'activation.";
-      }
-    });
-  }
-
-  get pendingAccountsCount(): number {
-    return this.teams.filter(t => !t.accountVerified).length;
-  }
-
-  openBulkConfirm(): void {
-    this.showBulkConfirm = true;
-    this.bulkResults = null;
-    this.bulkError = '';
-  }
-
-  cancelBulkConfirm(): void {
-    this.showBulkConfirm = false;
-  }
-
-  sendBulkActivationEmails(): void {
-    this.isSendingBulk = true;
-    this.bulkError = '';
-
-    this.teamService.createAccountsBulk().subscribe({
-      next: (results) => {
-        this.isSendingBulk = false;
-        this.showBulkConfirm = false;
-        this.bulkResults = results;
-        for (const result of results) {
-          if (result.status !== BULK_SEND_STATUS.sent) continue;
-          const team = this.teams.find(t => t.id === result.teamId);
-          if (team) team.hasAccount = true;
-          if (this.selectedTeam?.id === result.teamId) this.selectedTeam.hasAccount = true;
-        }
-      },
-      error: () => {
-        this.isSendingBulk = false;
-        this.bulkError = "Échec de l'envoi groupé. Réessayez.";
-      }
-    });
-  }
-
-  bulkResultsSentCount(): number {
-    return this.bulkResults?.filter(r => r.status === BULK_SEND_STATUS.sent).length ?? 0;
-  }
-
-  bulkResultsFailedCount(): number {
-    return this.bulkResults?.filter(r => r.status === BULK_SEND_STATUS.failed).length ?? 0;
-  }
-
-  failedResults(): BulkAccountResult[] {
-    return this.bulkResults?.filter(r => r.status === BULK_SEND_STATUS.failed) ?? [];
   }
 }
