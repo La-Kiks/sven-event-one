@@ -58,8 +58,26 @@ public class AnnouncementTests
         await context.Announcements.ExecuteDeleteAsync();
     }
 
-    private Task<HttpResponseMessage> StartAsync(string jwt, string subject, int batchSize, string message = "Nouvelle date : dimanche 4 avril 2027.") =>
-        _fixture.Client.SendAsync(AuthedRequest(HttpMethod.Post, "/api/announcements/start", jwt, new { subject, message, batchSize }));
+    // Without includeActivationLink the request leaves it out: the API default (on) applies.
+    private Task<HttpResponseMessage> StartAsync(string jwt, string subject, int batchSize, string message = "Nouvelle date : dimanche 4 avril 2027.",
+        bool? includeActivationLink = null) =>
+        _fixture.Client.SendAsync(AuthedRequest(HttpMethod.Post, "/api/announcements/start", jwt,
+            includeActivationLink is { } include
+                ? (object)new { subject, message, batchSize, includeActivationLink = include }
+                : new { subject, message, batchSize }));
+
+    private const string ActivationHeading = "Activez le compte de votre équipe";
+
+    private static readonly System.Text.RegularExpressions.Regex ActivationLink =
+        new(@"/activer-compte\?token=([A-Za-z0-9_-]+)");
+
+    private static bool IsCombined(FakeMail mail) => mail.Html.Contains(ActivationHeading) && mail.Html.Contains("Activer mon compte");
+
+    private async Task<Models.User.User?> AccountOfTeamAsync(int teamId)
+    {
+        using var context = _fixture.CreateDbContext();
+        return await context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.TeamId == teamId);
+    }
 
     private Task<HttpResponseMessage> ActionAsync(string jwt, int id, string action) =>
         _fixture.Client.SendAsync(AuthedRequest(HttpMethod.Post, $"/api/announcements/{id}/{action}", jwt));
@@ -595,6 +613,190 @@ public class AnnouncementTests
         // Still shown as the last announcement, but no longer in progress.
         Assert.Equal("cancelled", (await JsonAsync(await CurrentAsync(adminJwt))).GetProperty("status").GetString());
         Assert.Equal(HttpStatusCode.OK, (await StartAsync(adminJwt, UniqueSubject("After cancel"), batchSize: 1)).StatusCode);
+    }
+
+    [Fact]
+    public async Task WithActivationLink_PendingParticipant1GetsOneCombinedEmailThatActivates_OthersGetThePlainAnnouncement()
+    {
+        // One team for the whole story (the suite's registration budget is shared).
+        var adminJwt = await _fixture.GetAdminJwtAsync();
+        var p1 = ApiTestFixture.UniqueEmail("ann-act-p1");
+        var p2 = ApiTestFixture.UniqueEmail("ann-act-p2");
+        var teamId = await RegisterTeamAsync("AnnActTeam", p1, p2);
+        var tokenAtRegistration = (await AccountOfTeamAsync(teamId))!.VerificationToken;
+
+        // Pending account, option on by default: participant 1 gets one combined email
+        // with a fresh token, participant 2 the plain announcement.
+        await ClearAnnouncementsAsync();
+        var first = UniqueSubject("Activation link");
+        var start = await StartAsync(adminJwt, first, batchSize: 100);
+        Assert.Equal(HttpStatusCode.OK, start.StatusCode);
+        Assert.True((await JsonAsync(start)).GetProperty("includeActivationLink").GetBoolean());
+        var combined = Assert.Single(MailsFor(first), m => m.To == p1);
+        Assert.True(IsCombined(combined));
+        var firstToken = ActivationLink.Match(combined.Html).Groups[1].Value;
+        Assert.Equal(firstToken, ActivationLink.Match(combined.Text).Groups[1].Value);
+        Assert.NotEqual(tokenAtRegistration, firstToken);
+        var plainP2 = Assert.Single(MailsFor(first), m => m.To == p2);
+        Assert.False(IsCombined(plainP2));
+        Assert.Contains("Se désabonner", plainP2.Html);
+
+        // Both participants share an address: that address gets only the combined email,
+        // with a new token that replaces the previous link.
+        using var context = _fixture.CreateDbContext();
+        var participant2 = (await context.Teams.Include(t => t.Players).SingleAsync(t => t.Id == teamId)).Players.OrderBy(p => p.Id).Last();
+        participant2.Email = p1.ToUpperInvariant();
+        await context.SaveChangesAsync();
+        try
+        {
+            await ClearAnnouncementsAsync();
+            var second = UniqueSubject("Activation link shared");
+            Assert.Equal(HttpStatusCode.OK, (await StartAsync(adminJwt, second, batchSize: 100)).StatusCode);
+            var shared = Assert.Single(MailsFor(second), m => m.To.Equals(p1, StringComparison.OrdinalIgnoreCase));
+            Assert.True(IsCombined(shared));
+            var token = ActivationLink.Match(shared.Html).Groups[1].Value;
+            Assert.NotEqual(firstToken, token);
+
+            // The link activates the account; the previous one no longer works.
+            var stale = await _fixture.Client.PostAsJsonAsync("/api/auth/activate", new { token = firstToken, password = "AnnouncePassword123" });
+            Assert.Equal(HttpStatusCode.BadRequest, stale.StatusCode);
+            var activate = await _fixture.Client.PostAsJsonAsync("/api/auth/activate", new { token, password = "AnnouncePassword123" });
+            Assert.Equal(HttpStatusCode.OK, activate.StatusCode);
+            Assert.True((await AccountOfTeamAsync(teamId))!.EmailVerified);
+        }
+        finally
+        {
+            participant2.Email = p2;
+            await context.SaveChangesAsync();
+        }
+
+        // Activated account: both participants get the plain announcement.
+        await ClearAnnouncementsAsync();
+        var third = UniqueSubject("Activated");
+        Assert.Equal(HttpStatusCode.OK, (await StartAsync(adminJwt, third, batchSize: 100)).StatusCode);
+        Assert.False(IsCombined(Assert.Single(MailsFor(third), m => m.To == p1)));
+        Assert.False(IsCombined(Assert.Single(MailsFor(third), m => m.To == p2)));
+    }
+
+    // Verification token and expiry of every account, to check none was touched.
+    private async Task<Dictionary<int, (string? Token, DateTime? ExpiresAt)>> AccountTokensAsync()
+    {
+        using var context = _fixture.CreateDbContext();
+        return await context.Users.AsNoTracking()
+            .ToDictionaryAsync(u => u.Id, u => (u.VerificationToken, u.VerificationTokenExpiresAt));
+    }
+
+    [Fact]
+    public async Task WithoutActivationLink_EveryoneGetsThePlainAnnouncement_AndNoAccountIsTouched()
+    {
+        await ClearAnnouncementsAsync();
+        await EnsureTeamsAsync(1);
+        var adminJwt = await _fixture.GetAdminJwtAsync();
+        var before = await AccountTokensAsync();
+        var subject = UniqueSubject("No activation link");
+
+        var response = await StartAsync(adminJwt, subject, batchSize: 100, includeActivationLink: false);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.False((await JsonAsync(response)).GetProperty("includeActivationLink").GetBoolean());
+        var mails = MailsFor(subject);
+        Assert.NotEmpty(mails);
+        Assert.DoesNotContain(mails, IsCombined);
+        Assert.DoesNotContain(mails, m => m.Html.Contains("/activer-compte") || m.Text.Contains("/activer-compte"));
+        Assert.Equal(before, await AccountTokensAsync());
+        Assert.False((await JsonAsync(await CurrentAsync(adminJwt))).GetProperty("includeActivationLink").GetBoolean());
+    }
+
+    [Fact]
+    public async Task WithActivationLink_Participant1WhoseEmailBelongsToAnotherAccount_GetsThePlainAnnouncement_AndTheBatchContinues()
+    {
+        await ClearAnnouncementsAsync();
+        await EnsureTeamsAsync(2);
+        var adminJwt = await _fixture.GetAdminJwtAsync();
+
+        // The last registered team loses its account, and its participant 1 takes an email
+        // that is already another account's login: its account cannot be created. Every
+        // change is undone afterwards.
+        var taken = ApiTestFixture.UniqueEmail("ann-taken");
+        using var context = _fixture.CreateDbContext();
+        var team = await context.Teams.Include(t => t.Players).Include(t => t.Account).OrderBy(t => t.Id).LastAsync();
+        var participant1 = team.Participant1()!;
+        var originalEmail = participant1.Email;
+        var originalAccount = team.Account;
+        if (originalAccount != null) context.Users.Remove(originalAccount);
+        participant1.Email = taken;
+        var other = new Models.User.User { Username = taken, Role = Models.User.UserRoles.User, PasswordHash = "", EmailVerified = false };
+        context.Users.Add(other);
+        await context.SaveChangesAsync();
+        try
+        {
+            var subject = UniqueSubject("Taken email");
+
+            var response = await StartAsync(adminJwt, subject, batchSize: 100);
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var mails = MailsFor(subject);
+            Assert.False(IsCombined(Assert.Single(mails, m => m.To == taken)));
+            Assert.Null(await AccountOfTeamAsync(team.Id));
+            // The rest of the batch went out: every other team's addresses were emailed.
+            var others = (await TeamsInDbAsync()).Where(t => t.Id != team.Id).SelectMany(t => t.Addresses).Distinct().ToList();
+            Assert.NotEmpty(others);
+            Assert.All(others, a => Assert.Contains(mails, m => m.To.Equals(a, StringComparison.OrdinalIgnoreCase)));
+        }
+        finally
+        {
+            participant1.Email = originalEmail;
+            context.Users.Remove(other);
+            if (originalAccount != null)
+                context.Users.Add(new Models.User.User
+                {
+                    Username = originalAccount.Username,
+                    PasswordHash = originalAccount.PasswordHash,
+                    Role = originalAccount.Role,
+                    TeamId = team.Id,
+                    EmailVerified = originalAccount.EmailVerified,
+                    VerificationToken = originalAccount.VerificationToken,
+                    VerificationTokenExpiresAt = originalAccount.VerificationTokenExpiresAt
+                });
+            await context.SaveChangesAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Test_WithActivationLink_IncludesASampleBlock_WithoutItThePlainAnnouncement()
+    {
+        var adminJwt = await _fixture.GetAdminJwtAsync();
+        var withSubject = UniqueSubject("Test with link");
+        var withoutSubject = UniqueSubject("Test without link");
+
+        var with = await _fixture.Client.SendAsync(AuthedRequest(HttpMethod.Post, "/api/announcements/test", adminJwt,
+            new { subject = withSubject, message = "Bonjour", toEmail = "organizer@example.com", includeActivationLink = true }));
+        var without = await _fixture.Client.SendAsync(AuthedRequest(HttpMethod.Post, "/api/announcements/test", adminJwt,
+            new { subject = withoutSubject, message = "Bonjour", toEmail = "organizer@example.com", includeActivationLink = false }));
+
+        Assert.Equal(HttpStatusCode.OK, with.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, without.StatusCode);
+        var sample = Assert.Single(MailsFor(withSubject));
+        Assert.True(IsCombined(sample));
+        // A sample: the activation page without any token.
+        Assert.Contains("/activer-compte\">Activer mon compte</a>", sample.Html);
+        Assert.DoesNotContain("token=", sample.Html);
+        var plain = Assert.Single(MailsFor(withoutSubject));
+        Assert.False(IsCombined(plain));
+        Assert.DoesNotContain("/activer-compte", plain.Html);
+    }
+
+    [Fact]
+    public async Task Preview_CountsTeamsWithAPendingAccount()
+    {
+        var adminJwt = await _fixture.GetAdminJwtAsync();
+
+        var response = await _fixture.Client.SendAsync(AuthedRequest(HttpMethod.Get, "/api/announcements/preview?batchSize=20", adminJwt));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var context = _fixture.CreateDbContext();
+        var expected = await context.Teams.CountAsync(t => t.Account == null || !t.Account.EmailVerified);
+        Assert.Equal(expected, (await JsonAsync(response)).GetProperty("pendingAccounts").GetInt32());
     }
 
     [Fact]

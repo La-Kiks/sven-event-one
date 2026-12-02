@@ -31,26 +31,31 @@ namespace SportsReservationAPI.Services
 
         private readonly ReservationContext _context;
         private readonly MailService _mailService;
+        private readonly UserService _userService;
         private readonly UnsubscribeLinkService _unsubscribeLinks;
         private readonly TimeProvider _clock;
         private readonly AnnouncementSendLock _sendLock;
         private readonly ILogger<AnnouncementService> _logger;
 
-        public AnnouncementService(ReservationContext context, MailService mailService, UnsubscribeLinkService unsubscribeLinks,
-            TimeProvider clock, AnnouncementSendLock sendLock, ILogger<AnnouncementService> logger)
+        public AnnouncementService(ReservationContext context, MailService mailService, UserService userService,
+            UnsubscribeLinkService unsubscribeLinks, TimeProvider clock, AnnouncementSendLock sendLock, ILogger<AnnouncementService> logger)
         {
             _context = context;
             _mailService = mailService;
+            _userService = userService;
             _unsubscribeLinks = unsubscribeLinks;
             _clock = clock;
             _sendLock = sendLock;
             _logger = logger;
         }
 
-        public Task<bool> SendTestAsync(string toEmail, string subject, string message)
+        // With the activation link, the test shows a sample block: its link is the
+        // activation page without a token, which only says the link is incomplete.
+        public Task<bool> SendTestAsync(string toEmail, string subject, string message, bool includeActivationLink)
         {
             var email = toEmail.Trim();
-            return _mailService.SendAnnouncementEmailAsync(email, null, subject, message, _unsubscribeLinks.BuildUrl(email));
+            var sampleActivationUrl = includeActivationLink ? _userService.ActivationPageUrl : null;
+            return _mailService.SendAnnouncementEmailAsync(email, null, subject, message, _unsubscribeLinks.BuildUrl(email), sampleActivationUrl);
         }
 
         // What starting now would take: every registered team, every distinct address.
@@ -58,11 +63,13 @@ namespace SportsReservationAPI.Services
         {
             var teams = await LoadTeamsAsync(null);
             var addresses = teams.SelectMany(t => t.Addresses).Select(a => a.Key).Distinct().Count();
+            var pendingAccounts = await _context.Teams.CountAsync(t => t.Account == null || !t.Account.EmailVerified);
             return new AnnouncementPreviewDto
             {
                 Teams = teams.Count,
                 Addresses = addresses,
-                Batches = CeilDiv(teams.Count, batchSize)
+                Batches = CeilDiv(teams.Count, batchSize),
+                PendingAccounts = pendingAccounts
             };
         }
 
@@ -87,7 +94,7 @@ namespace SportsReservationAPI.Services
         // Saves the announcement with the teams registered right now, then sends batch 1.
         // Throws AnnouncementConflictException when one is already in progress or
         // nothing can be sent.
-        public async Task<AnnouncementProgressDto> StartAsync(string subject, string message, int batchSize)
+        public async Task<AnnouncementProgressDto> StartAsync(string subject, string message, int batchSize, bool includeActivationLink)
         {
             using var gate = await _sendLock.AcquireAsync();
 
@@ -103,6 +110,7 @@ namespace SportsReservationAPI.Services
                 Subject = subject.Trim(),
                 Message = message,
                 BatchSize = batchSize,
+                IncludeActivationLink = includeActivationLink,
                 Status = AnnouncementStatus.Sending,
                 StartedAt = _clock.GetUtcNow().UtcDateTime,
                 Targets = teamIds.Select(id => new AnnouncementTarget { TeamId = id }).ToList()
@@ -110,8 +118,8 @@ namespace SportsReservationAPI.Services
             _context.Announcements.Add(announcement);
             await _context.SaveChangesAsync();
 
-            _logger.LogInformation("Announcement {Id} \"{Subject}\" started: {Teams} teams, batches of {BatchSize}",
-                announcement.Id, announcement.Subject, teamIds.Count, batchSize);
+            _logger.LogInformation("Announcement {Id} \"{Subject}\" started: {Teams} teams, batches of {BatchSize}, activation link {Activation}",
+                announcement.Id, announcement.Subject, teamIds.Count, batchSize, includeActivationLink ? "included" : "not included");
 
             await SendNextBatchAsync(announcement);
             return await BuildProgressAsync(announcement);
@@ -213,19 +221,25 @@ namespace SportsReservationAPI.Services
                 return 0;
             }
 
+            var activationUrls = announcement.IncludeActivationLink
+                ? await PrepareActivationLinksAsync(batch)
+                : new Dictionary<string, string>();
+
             // One email per distinct address, even when two teams of the batch share one.
+            // An address with an activation link gets the combined email.
             var seen = new HashSet<string>();
             var recipients = new List<Recipient>();
             foreach (var entry in batch)
                 foreach (var address in entry.Pending)
                     if (seen.Add(address.Key))
-                        recipients.Add(new Recipient(entry.Team.Id, address.Key, address.Email, address.FirstName));
+                        recipients.Add(new Recipient(entry.Team.Id, address.Key, address.Email, address.FirstName,
+                            activationUrls.GetValueOrDefault(address.Key)));
 
             var results = new ConcurrentDictionary<string, bool>();
             await BatchedSend.RunAsync(recipients, async r =>
             {
                 var sent = await _mailService.SendAnnouncementEmailAsync(
-                    r.Email, r.FirstName, announcement.Subject, announcement.Message, _unsubscribeLinks.BuildUrl(r.Email));
+                    r.Email, r.FirstName, announcement.Subject, announcement.Message, _unsubscribeLinks.BuildUrl(r.Email), r.ActivationUrl);
                 results[r.Key] = sent;
             });
 
@@ -252,11 +266,55 @@ namespace SportsReservationAPI.Services
                 announcement.Status = AnnouncementStatus.Finished;
             await _context.SaveChangesAsync();
 
-            _logger.LogInformation("Announcement {Id} batch {Batch}: {Teams} teams, {Sent} sent, {Failed} failed{Finished}",
+            _logger.LogInformation("Announcement {Id} batch {Batch}: {Teams} teams, {Sent} sent, {Failed} failed, {Combined} with an activation link{Finished}",
                 announcement.Id, announcement.BatchesSent, batch.Count, results.Count(r => r.Value), results.Count(r => !r.Value),
-                finished ? "; finished" : "");
+                recipients.Count(r => r.ActivationUrl != null), finished ? "; finished" : "");
 
             return batch.Count;
+        }
+
+        // Activation links for the combined email, by address key: for each team of the
+        // batch whose account is pending (none yet, or not activated) and whose participant 1
+        // (lowest player Id) has an address not yet sent successfully. The account is
+        // prepared as bulk activation does (created, or given a fresh verification token,
+        // which invalidates the previous link) and saved before any email goes out. When
+        // it cannot be (participant 1's email already belongs to another account), a
+        // warning is logged and that address gets the plain announcement.
+        private async Task<Dictionary<string, string>> PrepareActivationLinksAsync(List<PendingTeam> batch)
+        {
+            var pendingByTeam = batch.ToDictionary(x => x.Team.Id, x => x.Pending);
+            var teamIds = pendingByTeam.Keys.ToList();
+            var teams = await _context.Teams
+                .Include(t => t.Players)
+                .Include(t => t.Account)
+                .Where(t => teamIds.Contains(t.Id) && (t.Account == null || !t.Account.EmailVerified))
+                .OrderBy(t => t.Id)
+                .ToListAsync();
+
+            var urls = new Dictionary<string, string>();
+            foreach (var team in teams)
+            {
+                var participant1 = team.Participant1();
+                if (participant1 == null || string.IsNullOrWhiteSpace(participant1.Email))
+                    continue;
+                var key = UnsubscribeLinkService.Normalize(participant1.Email);
+                if (urls.ContainsKey(key) || !pendingByTeam[team.Id].Any(a => a.Key == key))
+                    continue;
+
+                try
+                {
+                    urls[key] = (await _userService.PreparePendingAccountAsync(team)).ActivationUrl;
+                }
+                catch (ValidationException ex)
+                {
+                    _logger.LogWarning("Announcement activation link skipped for team {TeamId}: {Error} Sending the plain announcement.",
+                        team.Id, ex.Message);
+                }
+            }
+
+            if (urls.Count > 0)
+                await _context.SaveChangesAsync();
+            return urls;
         }
 
         // Target teams with at least one address not sent successfully, and those addresses.
@@ -299,6 +357,7 @@ namespace SportsReservationAPI.Services
                 Subject = announcement.Subject,
                 Message = announcement.Message,
                 BatchSize = announcement.BatchSize,
+                IncludeActivationLink = announcement.IncludeActivationLink,
                 Status = announcement.Status.ToString().ToLowerInvariant(),
                 StartedAt = AsUtc(announcement.StartedAt),
                 LastBatchAt = announcement.LastBatchAt is { } last ? AsUtc(last) : null,
@@ -353,6 +412,6 @@ namespace SportsReservationAPI.Services
         private record Address(string Key, string Email, string FirstName);
         private record TeamAddresses(int Id, string Name, List<Address> Addresses);
         private record PendingTeam(TeamAddresses Team, List<Address> Pending);
-        private record Recipient(int TeamId, string Key, string Email, string FirstName);
+        private record Recipient(int TeamId, string Key, string Email, string FirstName, string? ActivationUrl);
     }
 }

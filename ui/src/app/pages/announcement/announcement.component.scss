@@ -198,6 +198,33 @@
   color: rgba(255, 255, 255, 0.4);
 }
 
+// ── Activation link option ───────────────────────────────────────────────────
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.95rem;
+  cursor: pointer;
+
+  input[type="checkbox"] {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: $main-color;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid $main-color;
+      outline-offset: 2px;
+    }
+  }
+}
+
+.test-hint {
+  margin: 0.8rem 0 0;
+}
+
 .test-row {
   display: flex;
   flex-wrap: wrap;
