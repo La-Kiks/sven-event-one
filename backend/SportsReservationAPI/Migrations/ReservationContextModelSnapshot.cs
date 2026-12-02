@@ -74,6 +74,9 @@ namespace SportsReservationAPI.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<bool>("ActivationHandled")
+                        .HasColumnType("bit");
+
                     b.Property<int>("AnnouncementId")
                         .HasColumnType("int");
 

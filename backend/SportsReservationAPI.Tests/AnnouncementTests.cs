@@ -762,6 +762,174 @@ public class AnnouncementTests
         }
     }
 
+    // Subject of the usual activation email (the one bulk activation sends).
+    private const string ActivationSubject = "Activez votre compte - Sport Challenge Police 54";
+
+    private List<FakeMail> ActivationMailsTo(string email) =>
+        Mailgun.Mails.Where(m => m.To == email && m.Subject == ActivationSubject).ToList();
+
+    private record SharedAddress(int TeamB, string Shared, string OtherB, List<string> TeamCAddresses);
+
+    // Issue #43. The first registered team (A) and the second (B) lead batches of one team.
+    // A's other players and B's participant 1 share one address, so A's announcement
+    // reaches it in batch 1 and B comes up in batch 2. B's account is pending, or
+    // activated when asked. Every change is undone afterwards.
+    private async Task WithSharedAddressAcrossBatchesAsync(bool activated, Func<SharedAddress, Task> body)
+    {
+        await ClearAnnouncementsAsync();
+        await EnsureTeamsAsync(3);
+        using var context = _fixture.CreateDbContext();
+        var teams = await context.Teams.Include(t => t.Players).Include(t => t.Account).OrderBy(t => t.Id).Take(3).ToListAsync();
+        var playersA = teams[0].Players.OrderBy(p => p.Id).ToList();
+        var playersB = teams[1].Players.OrderBy(p => p.Id).ToList();
+        var originals = playersA.Concat(playersB).Select(p => (Player: p, p.Email)).ToList();
+        var account = teams[1].Account;
+        var original = account == null ? null : new { account.Id, account.EmailVerified, account.VerificationToken, account.VerificationTokenExpiresAt };
+
+        var shared = ApiTestFixture.UniqueEmail("ann-shared");
+        var otherB = ApiTestFixture.UniqueEmail("ann-shared-b2");
+        playersA[0].Email = ApiTestFixture.UniqueEmail("ann-shared-a1");
+        foreach (var p in playersA.Skip(1)) p.Email = shared;
+        playersB[0].Email = shared;
+        foreach (var p in playersB.Skip(1)) p.Email = otherB;
+        if (account != null)
+            account.EmailVerified = activated;
+        else if (activated)
+            context.Users.Add(new Models.User.User { Username = shared, Role = Models.User.UserRoles.User, TeamId = teams[1].Id, EmailVerified = true });
+        await context.SaveChangesAsync();
+        try
+        {
+            var teamC = (await TeamsInDbAsync()).Single(t => t.Id == teams[2].Id);
+            await body(new SharedAddress(teams[1].Id, shared, otherB, teamC.Addresses));
+        }
+        finally
+        {
+            Mailgun.Refuse = null;
+            foreach (var (player, email) in originals) player.Email = email;
+            await context.SaveChangesAsync();
+            using var restore = _fixture.CreateDbContext();
+            if (original == null)
+                await restore.Users.Where(u => u.TeamId == teams[1].Id).ExecuteDeleteAsync();
+            else
+                await restore.Users.Where(u => u.Id == original.Id).ExecuteUpdateAsync(s => s
+                    .SetProperty(u => u.EmailVerified, original.EmailVerified)
+                    .SetProperty(u => u.VerificationToken, original.VerificationToken)
+                    .SetProperty(u => u.VerificationTokenExpiresAt, original.VerificationTokenExpiresAt));
+        }
+    }
+
+    private async Task<int> TeamsReachedAsync(string adminJwt) =>
+        (await JsonAsync(await CurrentAsync(adminJwt))).GetProperty("teamsReached").GetInt32();
+
+    private async Task<List<string?>> FailedAddressesAsync(string adminJwt) =>
+        (await JsonAsync(await CurrentAsync(adminJwt))).GetProperty("failures").EnumerateArray()
+            .Select(f => f.GetProperty("email").GetString()).ToList();
+
+    [Fact]
+    public async Task WithActivationLink_PendingParticipant1AlreadyReachedInAnEarlierBatch_GetsTheActivationEmailOnly()
+    {
+        await WithSharedAddressAcrossBatchesAsync(activated: false, async s =>
+        {
+            var adminJwt = await _fixture.GetAdminJwtAsync();
+            var subject = UniqueSubject("Shared across batches");
+            Assert.Equal(HttpStatusCode.OK, (await StartAsync(adminJwt, subject, batchSize: 1)).StatusCode);
+            Assert.False(IsCombined(Assert.Single(MailsFor(subject), m => m.To == s.Shared)));
+            Assert.Empty(ActivationMailsTo(s.Shared));
+            var reachedAfterA = await TeamsReachedAsync(adminJwt);
+
+            // Batch 2 is team B: its participant 1 gets the usual activation email, with
+            // the account's current link, never the announcement a second time.
+            Clock.Advance(TimeSpan.FromHours(24));
+            Assert.Equal(1, await RunDueBatchAsync());
+            Assert.Single(MailsFor(subject), m => m.To == s.Shared);
+            var activation = Assert.Single(ActivationMailsTo(s.Shared));
+            var token = ActivationLink.Match(activation.Html).Groups[1].Value;
+            Assert.Equal((await AccountOfTeamAsync(s.TeamB))!.VerificationToken, token);
+            Assert.Single(MailsFor(subject), m => m.To == s.OtherB);
+            Assert.Equal(reachedAfterA + 1, await TeamsReachedAsync(adminJwt));
+            Assert.DoesNotContain(s.Shared, await FailedAddressesAsync(adminJwt));
+
+            // Team B counts as reached: batch 3 moves on, nothing more to the shared address.
+            Clock.Advance(TimeSpan.FromHours(24));
+            Assert.Equal(1, await RunDueBatchAsync());
+            Assert.Contains(MailsFor(subject), m => s.TeamCAddresses.Contains(m.To.ToLowerInvariant()));
+            Assert.Single(MailsFor(subject), m => m.To == s.Shared);
+            Assert.Single(ActivationMailsTo(s.Shared));
+        });
+    }
+
+    [Fact]
+    public async Task WithoutActivationLink_Participant1AlreadyReachedInAnEarlierBatch_GetsNothingMore()
+    {
+        await WithSharedAddressAcrossBatchesAsync(activated: false, async s =>
+        {
+            var adminJwt = await _fixture.GetAdminJwtAsync();
+            var subject = UniqueSubject("Shared across batches, no link");
+            Assert.Equal(HttpStatusCode.OK, (await StartAsync(adminJwt, subject, batchSize: 1, includeActivationLink: false)).StatusCode);
+            var reachedAfterA = await TeamsReachedAsync(adminJwt);
+
+            Clock.Advance(TimeSpan.FromHours(24));
+            Assert.Equal(1, await RunDueBatchAsync());
+            Assert.Single(MailsFor(subject), m => m.To == s.Shared);
+            Assert.Empty(ActivationMailsTo(s.Shared));
+            Assert.Single(MailsFor(subject), m => m.To == s.OtherB);
+            Assert.Equal(reachedAfterA + 1, await TeamsReachedAsync(adminJwt));
+        });
+    }
+
+    [Fact]
+    public async Task WithActivationLink_ActivatedParticipant1AlreadyReachedInAnEarlierBatch_GetsNothingMore()
+    {
+        await WithSharedAddressAcrossBatchesAsync(activated: true, async s =>
+        {
+            var adminJwt = await _fixture.GetAdminJwtAsync();
+            var subject = UniqueSubject("Shared across batches, activated");
+            Assert.Equal(HttpStatusCode.OK, (await StartAsync(adminJwt, subject, batchSize: 1)).StatusCode);
+            var reachedAfterA = await TeamsReachedAsync(adminJwt);
+            var tokenBefore = (await AccountOfTeamAsync(s.TeamB))!.VerificationToken;
+
+            Clock.Advance(TimeSpan.FromHours(24));
+            Assert.Equal(1, await RunDueBatchAsync());
+            Assert.Single(MailsFor(subject), m => m.To == s.Shared);
+            Assert.Empty(ActivationMailsTo(s.Shared));
+            Assert.Single(MailsFor(subject), m => m.To == s.OtherB);
+            Assert.Equal(tokenBefore, (await AccountOfTeamAsync(s.TeamB))!.VerificationToken);
+            Assert.Equal(reachedAfterA + 1, await TeamsReachedAsync(adminJwt));
+        });
+    }
+
+    [Fact]
+    public async Task WithActivationLink_FailedActivationEmail_IsListedAndRetriedFirst()
+    {
+        await WithSharedAddressAcrossBatchesAsync(activated: false, async s =>
+        {
+            var adminJwt = await _fixture.GetAdminJwtAsync();
+            var subject = UniqueSubject("Shared across batches, failing");
+            Mailgun.Refuse = (to, mailSubject) => to == s.Shared && mailSubject == ActivationSubject;
+            Assert.Equal(HttpStatusCode.OK, (await StartAsync(adminJwt, subject, batchSize: 1)).StatusCode);
+            var reachedAfterA = await TeamsReachedAsync(adminJwt);
+
+            // Batch 2: the activation email fails; team B is not reached yet.
+            Clock.Advance(TimeSpan.FromHours(24));
+            Assert.Equal(1, await RunDueBatchAsync());
+            Assert.Single(ActivationMailsTo(s.Shared));
+            Assert.Contains(s.Shared, await FailedAddressesAsync(adminJwt));
+            Assert.Equal(reachedAfterA, await TeamsReachedAsync(adminJwt));
+
+            // Batch 3 retries it before team C, still without the announcement.
+            Mailgun.Refuse = null;
+            Clock.Advance(TimeSpan.FromHours(24));
+            Assert.Equal(1, await RunDueBatchAsync());
+            Assert.Equal(2, ActivationMailsTo(s.Shared).Count);
+            Assert.True(ActivationMailsTo(s.Shared)[1].Delivered);
+            Assert.Single(MailsFor(subject), m => m.To == s.Shared);
+            Assert.Single(MailsFor(subject), m => m.To == s.OtherB);
+            Assert.DoesNotContain(MailsFor(subject), m => s.TeamCAddresses.Contains(m.To.ToLowerInvariant()));
+            Assert.DoesNotContain(s.Shared, await FailedAddressesAsync(adminJwt));
+            Assert.Equal(reachedAfterA + 1, await TeamsReachedAsync(adminJwt));
+        });
+    }
+
     [Fact]
     public async Task Test_WithActivationLink_IncludesASampleBlock_WithoutItThePlainAnnouncement()
     {
