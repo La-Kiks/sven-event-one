@@ -60,7 +60,7 @@ export class PlayersComponent implements OnInit {
         this.isLoading = false;
       },
       error: () => {
-        this.error = 'Impossible de charger les joueurs.';
+        this.error = 'Impossible de charger les participants.';
         this.isLoading = false;
       }
     });

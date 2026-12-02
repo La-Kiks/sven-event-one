@@ -7,7 +7,7 @@
         </div>
         <nav class="nav-links">
             <button class="nav-btn" (click)="goToTeams()">Équipes</button>
-            <button class="nav-btn active">Joueurs</button>
+            <button class="nav-btn active">Participants</button>
             <button class="nav-btn" routerLink="/annonce">Annonce</button>
         </nav>
         <div class="user-area">
@@ -18,10 +18,10 @@
 
     <main class="content">
         <div class="page-title">
-            <h1>Joueurs</h1>
+            <h1>Participants</h1>
             <span class="count" *ngIf="!isLoading && !error" aria-live="polite">
                 {{ filtered.length }}<ng-container *ngIf="filtered.length !== players.length"> / {{ players.length
-                    }}</ng-container> joueurs
+                    }}</ng-container> participants
             </span>
         </div>
 
@@ -50,7 +50,7 @@
             </select>
 
             <button class="export-btn" (click)="exportCsv()" [disabled]="filtered.length === 0"
-                [title]="filtered.length !== players.length ? 'Exporte seulement les ' + filtered.length + ' joueurs actuellement filtrés' : 'Exporte les ' + filtered.length + ' joueurs'">
+                [title]="filtered.length !== players.length ? 'Exporte seulement les ' + filtered.length + ' participants actuellement filtrés' : 'Exporte les ' + filtered.length + ' participants'">
                 <ng-container *ngIf="filtered.length !== players.length">Export CSV ({{ filtered.length }} filtrés)</ng-container>
                 <ng-container *ngIf="filtered.length === players.length">Export CSV ({{ filtered.length }})</ng-container>
             </button>
@@ -67,7 +67,7 @@
         <!-- No results -->
         <div class="empty-state" *ngIf="!isLoading && !error && filtered.length === 0 && players.length > 0"
             aria-live="polite">
-            <p>Aucun joueur ne correspond à votre recherche ou vos filtres.</p>
+            <p>Aucun participant ne correspond à votre recherche ou vos filtres.</p>
             <button type="button" class="reset-filters-btn" (click)="resetFilters()">Réinitialiser les
                 filtres</button>
         </div>
