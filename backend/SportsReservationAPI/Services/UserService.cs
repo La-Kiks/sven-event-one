@@ -185,7 +185,8 @@ namespace SportsReservationAPI.Services
             if (!_rateLimiter.TryRegisterIpRequest(ipAddress ?? "unknown"))
                 throw new RateLimitExceededException("Trop de tentatives depuis cette adresse. Réessayez plus tard.");
 
-            if (!_rateLimiter.TryRegisterGlobalRequest())
+            // Check only: the cap counts resets actually issued, recorded below.
+            if (_rateLimiter.IsGlobalCapReached())
                 throw new RateLimitExceededException("Trop de demandes de réinitialisation aujourd'hui. Réessayez demain.");
 
             var user = await _context.Users.FirstOrDefaultAsync(u => u.Username == email && u.Role == "User");
@@ -206,6 +207,8 @@ namespace SportsReservationAPI.Services
             await _context.SaveChangesAsync();
 
             _rateLimiter.RecordEmailRequest(email);
+            // Counts even if the best-effort send below fails.
+            _rateLimiter.RecordGlobalReset();
 
             await _mailService.SendPasswordResetEmailAsync(user.Username, participant1.FirstName, BuildActivationUrl(user.VerificationToken));
         }
