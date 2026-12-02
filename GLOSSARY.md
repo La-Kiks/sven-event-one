@@ -44,6 +44,10 @@ _Avoid_: Checkout, Stripe payment
 A team's payment status, set by hand by an admin after checking the external ticketing.
 _Avoid_: Confirmed, validated
 
+**Refund**:
+Giving a paid team its money back when it withdraws, at the request of the participant who paid. The admin checks each request with the organising association, which pays back by bank transfer; the team is then deleted. Handled case by case, outside the app, with no deadline.
+_Avoid_: Reimbursement, cancellation
+
 ### Accounts
 
 **Account**:
@@ -77,8 +81,12 @@ _Avoid_: Mass invite, backfill
 ### Mailing
 
 **Announcement**:
-A message an admin composes and emails to every distinct participant email address, for news about the current event (such as a new date). Every announcement carries an unsubscribe link.
+A message an admin composes once and emails, in announcement batches, to every distinct participant email address of the teams registered when it starts, for news about the current event (such as a new date). Unless the admin opts out, participant 1 of a team whose account is pending gets their activation link in the same email. Every announcement carries an unsubscribe link. Only one announcement is in progress at a time; the admin can pause, resume or cancel it, and its text cannot change once the first batch is sent.
 _Avoid_: Newsletter, broadcast, campaign
+
+**Announcement batch**:
+The group of teams an announcement reaches on one day, taken in registration order. The first batch goes out when the admin starts the announcement, then one batch every 24 hours; emails that failed are retried first in the next batch. Batches exist to stay under the mail provider's daily sending limit.
+_Avoid_: Wave, chunk, round
 
 **Mail opt-in**:
 A participant's consent to receive emails about future editions of the event, given at registration. Participant 1 can change their own from the team page; any participant can withdraw it with an unsubscribe link.
