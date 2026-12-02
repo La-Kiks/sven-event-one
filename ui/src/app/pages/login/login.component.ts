@@ -38,9 +38,9 @@ export class LoginComponent {
       error: (err) => {
         this.isLoading = false;
         if (err.status === 401) {
-          this.errorMessage = 'Email ou mot de passe incorrect.';
+          this.errorMessage = err.error?.error ?? 'Email ou mot de passe incorrect.';
         } else if (err.status === 429) {
-          this.errorMessage = err.error?.message ?? 'Trop de tentatives de connexion. Réessayez dans 15 minutes.';
+          this.errorMessage = err.error?.error ?? 'Trop de tentatives de connexion. Réessayez dans 15 minutes.';
         } else {
           this.errorMessage = 'Erreur serveur, veuillez réessayer.';
         }

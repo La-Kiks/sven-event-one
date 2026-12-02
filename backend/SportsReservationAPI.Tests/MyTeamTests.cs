@@ -112,6 +112,8 @@ public class MyTeamTests
         var response = await _fixture.Client.SendAsync(updateRequest);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Les participants envoyés ne correspondent pas à ceux de votre équipe.", body.GetProperty("error").GetString());
     }
 
     [Fact]

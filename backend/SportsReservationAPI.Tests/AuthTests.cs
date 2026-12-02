@@ -40,6 +40,8 @@ public class AuthTests
         });
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+        Assert.Equal("Email ou mot de passe incorrect.", body.GetProperty("error").GetString());
     }
 
     [Fact]
@@ -198,7 +200,7 @@ public class AuthTests
 
         Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
         var body = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
-        Assert.Equal("Trop de tentatives de connexion. Réessayez dans 15 minutes.", body.GetProperty("message").GetString());
+        Assert.Equal("Trop de tentatives de connexion. Réessayez dans 15 minutes.", body.GetProperty("error").GetString());
     }
 
     [Fact]

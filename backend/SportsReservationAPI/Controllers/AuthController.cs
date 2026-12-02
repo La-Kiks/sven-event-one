@@ -41,13 +41,13 @@ namespace SportsReservationAPI.Controllers
             // username nor a parallel burst can get extra guesses.
             if (!_loginRateLimiter.TryBeginAttempt(request.Username))
                 return StatusCode(StatusCodes.Status429TooManyRequests,
-                    new { message = "Trop de tentatives de connexion. Réessayez dans 15 minutes." });
+                    new { error = "Trop de tentatives de connexion. Réessayez dans 15 minutes." });
 
             var user = _authService.Authenticate(request.Username, request.Password);
 
             if (user == null)
             {
-                return Unauthorized(new { message = "Invalid credentials" });
+                return Unauthorized(new { error = "Email ou mot de passe incorrect." });
             }
 
             _loginRateLimiter.Reset(request.Username);
@@ -86,7 +86,7 @@ namespace SportsReservationAPI.Controllers
             }
             catch (ValidationException ex)
             {
-                return BadRequest(new { Error = ex.Message });
+                return BadRequest(new { error = ex.Message });
             }
         }
 
@@ -105,7 +105,7 @@ namespace SportsReservationAPI.Controllers
             }
             catch (RateLimitExceededException ex)
             {
-                return StatusCode(StatusCodes.Status429TooManyRequests, new { Error = ex.Message });
+                return StatusCode(StatusCodes.Status429TooManyRequests, new { error = ex.Message });
             }
 
             return Ok(new { Message = "Si un compte existe pour cet email, un lien a été envoyé." });
