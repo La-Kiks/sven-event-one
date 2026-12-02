@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using SportsReservationAPI.Models;
@@ -24,6 +25,7 @@ namespace SportsReservationAPI.Controllers
         }
 
         [HttpPost("seed-sample-data")]
+        [AllowAnonymous]
         public async Task<IActionResult> SeedSampleData()
         {
             if (_apiSettings.Environment != "Development")

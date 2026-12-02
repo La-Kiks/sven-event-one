@@ -27,6 +27,7 @@ namespace SportsReservationAPI.Controllers
         }
 
         [HttpPost("create-team")]
+        [AllowAnonymous]
         public async Task<IActionResult> CreateTeamWithPlayers([FromBody] CreateTeamWithPlayersDto dto)
         {
             // Hard limit — blocks direct API calls too
@@ -56,6 +57,7 @@ namespace SportsReservationAPI.Controllers
 
         // ── Public: GET /api/Teams/count ──────────────────────────────────────
         [HttpGet("count")]
+        [AllowAnonymous]
         public async Task<IActionResult> GetTeamCount()
         {
             var count = await _teamService.GetTeamCountAsync();
