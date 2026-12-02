@@ -116,6 +116,8 @@ services:
       API_BASE_URL: http://localhost:8080
       FRONTEND_BASE_URL: http://localhost:4200
       STRIPE_WEBHOOK_SECRET: whsec_test_dummy_value
+      # Tests move a fake clock and call RunDueBatchAsync themselves.
+      ANNOUNCEMENT_SCHEDULER_ENABLED: "false"
     depends_on:
       test-database:
         condition: service_healthy

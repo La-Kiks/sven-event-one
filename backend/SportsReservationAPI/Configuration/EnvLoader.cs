@@ -27,7 +27,8 @@ namespace SportsReservationAPI.Configuration
                 { "DB_USER", "ConnectionStrings:ReservationDatabase:User" },
                 { "DB_PASSWORD", "ConnectionStrings:ReservationDatabase:Password" },
                 { "JWT_KEY", "Jwt:Key" },
-                { "JWT_ISSUER", "Jwt:Issuer" }
+                { "JWT_ISSUER", "Jwt:Issuer" },
+                { "ANNOUNCEMENT_SCHEDULER_ENABLED", "Announcements:SchedulerEnabled" }
             };
 
             var configurationDict = new Dictionary<string, string>();

@@ -14,28 +14,36 @@ namespace SportsReservationAPI.Services
     public class AnnouncementService
     {
         public const string AlreadyInProgressMessage =
-            "Une annonce est déjà en cours d'envoi. Attendez qu'elle soit terminée avant d'en lancer une autre.";
+            "Une annonce est déjà en cours. Attendez qu'elle soit terminée ou annulez-la avant d'en lancer une autre.";
         public const string NoTeamsMessage = "Aucune équipe inscrite : rien à envoyer.";
+        public const string AlreadyPausedMessage = "L'annonce est déjà en pause.";
+        public const string AlreadySendingMessage = "L'annonce est déjà en cours d'envoi.";
+        public const string EndedMessage = "Cette annonce est terminée ou annulée : elle ne peut plus être modifiée.";
         private const string SendFailedMessage = "Échec de l'envoi de l'email.";
 
-        // "In progress": only one such announcement at a time. A later paused status
-        // belongs here too; finished and cancelled ones do not.
+        // Time between two batches; LastBatchAt is the reference.
+        public static readonly TimeSpan BatchInterval = TimeSpan.FromHours(24);
+
+        // "In progress": only one such announcement at a time. Cancelled and finished
+        // ones are ended and no longer block a new start.
         private static readonly Expression<Func<Announcement, bool>> IsInProgress =
-            a => a.Status == AnnouncementStatus.Sending;
+            a => a.Status == AnnouncementStatus.Sending || a.Status == AnnouncementStatus.Paused;
 
         private readonly ReservationContext _context;
         private readonly MailService _mailService;
         private readonly UnsubscribeLinkService _unsubscribeLinks;
         private readonly TimeProvider _clock;
+        private readonly AnnouncementSendLock _sendLock;
         private readonly ILogger<AnnouncementService> _logger;
 
         public AnnouncementService(ReservationContext context, MailService mailService, UnsubscribeLinkService unsubscribeLinks,
-            TimeProvider clock, ILogger<AnnouncementService> logger)
+            TimeProvider clock, AnnouncementSendLock sendLock, ILogger<AnnouncementService> logger)
         {
             _context = context;
             _mailService = mailService;
             _unsubscribeLinks = unsubscribeLinks;
             _clock = clock;
+            _sendLock = sendLock;
             _logger = logger;
         }
 
@@ -64,10 +72,16 @@ namespace SportsReservationAPI.Services
                 .OrderByDescending(a => a.Id)
                 .FirstOrDefaultAsync();
 
+        // What /annonce shows: the latest announcement, whatever its status (null when
+        // there has never been one). Only one can be in progress, so when one is sending
+        // or paused it is the latest; a finished or cancelled one stays visible as a
+        // summary (teams reached, remaining failed addresses) until the next one starts.
         public async Task<AnnouncementProgressDto?> GetCurrentProgressAsync()
         {
-            var announcement = await GetInProgressAsync();
-            return announcement == null ? null : await BuildProgressAsync(announcement);
+            var latest = await _context.Announcements
+                .OrderByDescending(a => a.Id)
+                .FirstOrDefaultAsync();
+            return latest == null ? null : await BuildProgressAsync(latest);
         }
 
         // Saves the announcement with the teams registered right now, then sends batch 1.
@@ -75,6 +89,8 @@ namespace SportsReservationAPI.Services
         // nothing can be sent.
         public async Task<AnnouncementProgressDto> StartAsync(string subject, string message, int batchSize)
         {
+            using var gate = await _sendLock.AcquireAsync();
+
             if (await GetInProgressAsync() != null)
                 throw new AnnouncementConflictException(AlreadyInProgressMessage);
 
@@ -101,33 +117,101 @@ namespace SportsReservationAPI.Services
             return await BuildProgressAsync(announcement);
         }
 
+        // One scheduler tick: sends one batch of the announcement in "sending" whose
+        // last batch is at least 24 hours old (per the injected clock). Paused, cancelled
+        // and finished announcements are skipped. Returns the number of teams sent to
+        // (0 when nothing was due or nothing was left).
+        public async Task<int> RunDueBatchAsync(CancellationToken cancellationToken = default)
+        {
+            using var gate = await _sendLock.AcquireAsync(cancellationToken);
+
+            var dueIfLastBefore = _clock.GetUtcNow().UtcDateTime - BatchInterval;
+            var announcement = await _context.Announcements
+                .Where(a => a.Status == AnnouncementStatus.Sending
+                    && (a.LastBatchAt == null || a.LastBatchAt <= dueIfLastBefore))
+                .OrderBy(a => a.Id)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            return announcement == null ? 0 : await SendNextBatchAsync(announcement);
+        }
+
+        // Sending -> paused: the scheduler skips it; it still counts as in progress.
+        public Task<AnnouncementProgressDto?> PauseAsync(int id) =>
+            ChangeStatusAsync(id, AnnouncementStatus.Paused, status => status switch
+            {
+                AnnouncementStatus.Sending => null,
+                AnnouncementStatus.Paused => AlreadyPausedMessage,
+                _ => EndedMessage
+            });
+
+        // Paused -> sending: the next batch goes out once 24 hours have passed since the
+        // last one, on the next tick if already overdue.
+        public Task<AnnouncementProgressDto?> ResumeAsync(int id) =>
+            ChangeStatusAsync(id, AnnouncementStatus.Sending, status => status switch
+            {
+                AnnouncementStatus.Paused => null,
+                AnnouncementStatus.Sending => AlreadySendingMessage,
+                _ => EndedMessage
+            });
+
+        // Sending or paused -> cancelled, final: the remaining teams are not emailed and
+        // a new announcement can start.
+        public Task<AnnouncementProgressDto?> CancelAsync(int id) =>
+            ChangeStatusAsync(id, AnnouncementStatus.Cancelled, status =>
+                status is AnnouncementStatus.Sending or AnnouncementStatus.Paused ? null : EndedMessage);
+
+        // Null when the announcement does not exist. Throws AnnouncementConflictException
+        // with the French message when the transition is not allowed from its status.
+        private async Task<AnnouncementProgressDto?> ChangeStatusAsync(int id, AnnouncementStatus target,
+            Func<AnnouncementStatus, string?> refusal)
+        {
+            using var gate = await _sendLock.AcquireAsync();
+
+            var announcement = await _context.Announcements.FirstOrDefaultAsync(a => a.Id == id);
+            if (announcement == null)
+                return null;
+
+            var error = refusal(announcement.Status);
+            if (error != null)
+                throw new AnnouncementConflictException(error);
+
+            var from = announcement.Status;
+            announcement.Status = target;
+            await _context.SaveChangesAsync();
+            _logger.LogInformation("Announcement {Id}: {From} -> {To}", announcement.Id, from, target);
+
+            return await BuildProgressAsync(announcement);
+        }
+
         // Sends the next batch: up to BatchSize target teams that still exist and still
         // have an address not sent successfully, teams with failed addresses first, then
         // untouched teams, each group in registration order (team id). Addresses are
         // read from the players now, so a corrected address is used. Mail calls run in
         // parallel through BatchedSend; database writes stay sequential afterwards.
+        // The announcement becomes finished when no target team is left with an address
+        // not sent successfully; while failed addresses remain, later batches retry them.
         // Returns the number of teams in the batch (0 when nothing was left to send).
-        public async Task<int> SendNextBatchAsync(Announcement announcement)
+        // Callers hold AnnouncementSendLock.
+        private async Task<int> SendNextBatchAsync(Announcement announcement)
         {
             var deliveries = await _context.AnnouncementDeliveries
                 .Where(d => d.AnnouncementId == announcement.Id)
                 .ToDictionaryAsync(d => d.Email);
 
             var teams = await LoadTeamsAsync(announcement.Id);
-            var batch = teams
-                .Select(t => new
-                {
-                    Team = t,
-                    Pending = t.Addresses.Where(a => !(deliveries.TryGetValue(a.Key, out var d) && d.Sent)).ToList()
-                })
-                .Where(x => x.Pending.Count > 0)
+            var batch = PendingTeams(teams, deliveries)
                 .OrderBy(x => x.Pending.Any(a => deliveries.ContainsKey(a.Key)) ? 0 : 1)
                 .ThenBy(x => x.Team.Id)
                 .Take(announcement.BatchSize)
                 .ToList();
 
             if (batch.Count == 0)
+            {
+                announcement.Status = AnnouncementStatus.Finished;
+                await _context.SaveChangesAsync();
+                _logger.LogInformation("Announcement {Id} finished: no target team left to reach", announcement.Id);
                 return 0;
+            }
 
             // One email per distinct address, even when two teams of the batch share one.
             var seen = new HashSet<string>();
@@ -153,6 +237,7 @@ namespace SportsReservationAPI.Services
                 {
                     delivery = new AnnouncementDelivery { AnnouncementId = announcement.Id, Email = r.Key };
                     _context.AnnouncementDeliveries.Add(delivery);
+                    deliveries[r.Key] = delivery;
                 }
                 delivery.TeamId = r.TeamId;
                 delivery.Sent = sent;
@@ -162,13 +247,23 @@ namespace SportsReservationAPI.Services
 
             announcement.BatchesSent++;
             announcement.LastBatchAt = now;
+            var finished = !PendingTeams(teams, deliveries).Any();
+            if (finished)
+                announcement.Status = AnnouncementStatus.Finished;
             await _context.SaveChangesAsync();
 
-            _logger.LogInformation("Announcement {Id} batch {Batch}: {Teams} teams, {Sent} sent, {Failed} failed",
-                announcement.Id, announcement.BatchesSent, batch.Count, results.Count(r => r.Value), results.Count(r => !r.Value));
+            _logger.LogInformation("Announcement {Id} batch {Batch}: {Teams} teams, {Sent} sent, {Failed} failed{Finished}",
+                announcement.Id, announcement.BatchesSent, batch.Count, results.Count(r => r.Value), results.Count(r => !r.Value),
+                finished ? "; finished" : "");
 
             return batch.Count;
         }
+
+        // Target teams with at least one address not sent successfully, and those addresses.
+        private static IEnumerable<PendingTeam> PendingTeams(List<TeamAddresses> teams, Dictionary<string, AnnouncementDelivery> deliveries) =>
+            teams
+                .Select(t => new PendingTeam(t, t.Addresses.Where(a => !(deliveries.TryGetValue(a.Key, out var d) && d.Sent)).ToList()))
+                .Where(x => x.Pending.Count > 0);
 
         private async Task<AnnouncementProgressDto> BuildProgressAsync(Announcement announcement)
         {
@@ -207,6 +302,9 @@ namespace SportsReservationAPI.Services
                 Status = announcement.Status.ToString().ToLowerInvariant(),
                 StartedAt = AsUtc(announcement.StartedAt),
                 LastBatchAt = announcement.LastBatchAt is { } last ? AsUtc(last) : null,
+                NextBatchAt = announcement.Status == AnnouncementStatus.Sending && announcement.LastBatchAt is { } previous
+                    ? AsUtc(previous + BatchInterval)
+                    : null,
                 BatchesSent = announcement.BatchesSent,
                 TotalBatches = announcement.BatchesSent + CeilDiv(remaining, announcement.BatchSize),
                 TeamsTotal = teams.Count,
@@ -254,6 +352,7 @@ namespace SportsReservationAPI.Services
 
         private record Address(string Key, string Email, string FirstName);
         private record TeamAddresses(int Id, string Name, List<Address> Addresses);
+        private record PendingTeam(TeamAddresses Team, List<Address> Pending);
         private record Recipient(int TeamId, string Key, string Email, string FirstName);
     }
 }

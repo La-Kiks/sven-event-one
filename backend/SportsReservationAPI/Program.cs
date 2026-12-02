@@ -101,6 +101,12 @@ builder.Services.AddSingleton<LoginRateLimiter>();
 builder.Services.AddSingleton<UnsubscribeLinkService>();
 // Clock for announcement batch times; tests can swap it to move time.
 builder.Services.AddSingleton(TimeProvider.System);
+// Daily announcement batches (docs/adr/0002). The test suite turns the timer off
+// (ANNOUNCEMENT_SCHEDULER_ENABLED=false) and drives AnnouncementService.RunDueBatchAsync
+// itself with a moved clock.
+builder.Services.AddSingleton<AnnouncementSendLock>();
+if (builder.Configuration.GetValue("Announcements:SchedulerEnabled", true))
+    builder.Services.AddHostedService<AnnouncementScheduler>();
 
 // JWT Authentication
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)

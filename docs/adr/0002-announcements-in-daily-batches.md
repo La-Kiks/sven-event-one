@@ -1,6 +1,6 @@
 # 2. Announcements sent in daily batches instead of a bigger mail plan
 
-Status: proposed
+Status: accepted
 
 ## Context
 

@@ -6,10 +6,13 @@ namespace SportsReservationAPI.Models.Announcement
         public string Subject { get; set; } = string.Empty;
         public string Message { get; set; } = string.Empty;
         public int BatchSize { get; set; }
-        // Lower-case status name, e.g. "sending".
+        // Lower-case status name: "sending", "paused", "finished" or "cancelled".
         public string Status { get; set; } = string.Empty;
         public DateTime StartedAt { get; set; }
         public DateTime? LastBatchAt { get; set; }
+        // When sending: LastBatchAt + 24 hours (the scheduler sends at its first tick
+        // after it). Null when paused or ended.
+        public DateTime? NextBatchAt { get; set; }
         public int BatchesSent { get; set; }
         // Batches sent so far plus those still needed for the teams not yet reached.
         public int TotalBatches { get; set; }

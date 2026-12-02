@@ -5,15 +5,21 @@ export interface AnnouncementFailure {
     lastAttemptAt: string;
 }
 
-// The announcement in progress (GET /api/announcements/current).
+// sending and paused are in progress; finished and cancelled are ended.
+export type AnnouncementStatus = 'sending' | 'paused' | 'finished' | 'cancelled';
+
+// The latest announcement, whatever its status (GET /api/announcements/current),
+// or the answer to start, pause, resume and cancel.
 export interface AnnouncementProgress {
     id: number;
     subject: string;
     message: string;
     batchSize: number;
-    status: 'sending';
+    status: AnnouncementStatus;
     startedAt: string;
     lastBatchAt: string | null;
+    // lastBatchAt + 24 h while sending; null when paused or ended.
+    nextBatchAt: string | null;
     batchesSent: number;
     totalBatches: number;
     teamsTotal: number;

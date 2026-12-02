@@ -312,6 +312,67 @@
   border: 1px solid rgba(255, 237, 0, 0.3);
 }
 
+.status-badge--paused {
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.75);
+  border-color: rgba(255, 255, 255, 0.25);
+}
+
+.status-badge--done {
+  background: rgba(74, 222, 128, 0.1);
+  color: #4ade80;
+  border-color: rgba(74, 222, 128, 0.3);
+}
+
+.status-badge--cancelled {
+  background: rgba(248, 113, 113, 0.1);
+  color: #f87171;
+  border-color: rgba(248, 113, 113, 0.3);
+}
+
+.action-feedback {
+  margin: 0 0 1rem;
+}
+
+.next-batch {
+  font-size: 0.9rem;
+  color: rgba(255, 255, 255, 0.75);
+  margin: 1rem 0 0;
+  line-height: 1.5;
+
+  strong {
+    color: #ffffff;
+  }
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-top: 1.5rem;
+}
+
+.danger-btn {
+  padding: 0.65rem 1.2rem;
+  border-radius: 0.25em;
+  font-family: $font-body;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  background: transparent;
+  color: #f87171;
+  border: 1px solid rgba(248, 113, 113, 0.4);
+
+  &:hover:not(:disabled) {
+    border-color: #f87171;
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+}
+
 .stats {
   display: flex;
   flex-wrap: wrap;
