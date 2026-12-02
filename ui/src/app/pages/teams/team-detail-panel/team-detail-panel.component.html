@@ -24,7 +24,7 @@
     <!-- Delete confirmation -->
     <div class="delete-confirm" *ngIf="showDeleteConfirm && team">
         <p class="confirm-text">
-            Supprimer <strong>{{ team.name }}</strong> et tous ses joueurs ? Cette action est
+            Supprimer <strong>{{ team.name }}</strong> et tous ses participants ? Cette action est
             irréversible.
         </p>
         <div class="confirm-error" *ngIf="deleteError">{{ deleteError }}</div>
@@ -92,7 +92,7 @@
                 </div>
             </div>
             <div class="info-row">
-                <span class="info-label">Joueurs</span>
+                <span class="info-label">Participants</span>
                 <span class="info-value">{{ team.players.length }}</span>
             </div>
             <div class="info-row">
@@ -116,7 +116,7 @@
 
         <!-- Players list -->
         <section class="players-section">
-            <h3 class="section-title">Joueurs</h3>
+            <h3 class="section-title">Participants</h3>
             <div class="player-card" *ngFor="let player of team.players">
                 <div class="player-main">
                     <span class="player-name">{{ player.firstName }} {{ player.lastName }}</span>

@@ -1,8 +1,10 @@
+@use "variables" as *;
+
 // Shimmering placeholder row, shared by the page's list loading state and the
 // detail panel's loading state. Emitted into each component that @uses it.
 .pulse-row {
   height: 52px;
-  border-radius: 3px;
+  border-radius: $radius;
   background: linear-gradient(
     90deg,
     rgba(255, 255, 255, 0.03) 0%,
