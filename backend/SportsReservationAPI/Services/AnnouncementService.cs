@@ -24,7 +24,7 @@ namespace SportsReservationAPI.Services
         private const string SendFailedMessage = "Échec de l'envoi de l'email.";
         private const string ActivationSendFailedMessage = "Échec de l'envoi de l'email d'activation.";
 
-        // Time between two batches; LastBatchAt is the reference.
+        // Time between two batches; LastBatchAt (when the last batch started) is the reference.
         public static readonly TimeSpan BatchInterval = TimeSpan.FromHours(24);
 
         // "In progress": only one such announcement at a time. Cancelled and finished
@@ -205,6 +205,9 @@ namespace SportsReservationAPI.Services
         // Callers hold AnnouncementSendLock.
         private async Task<int> SendNextBatchAsync(Announcement announcement)
         {
+            // The 24-hour reference is when the batch started, so sending time does not
+            // push the next batch later each day (issue #44).
+            var batchStartedAt = _clock.GetUtcNow().UtcDateTime;
             var deliveries = await _context.AnnouncementDeliveries
                 .Where(d => d.AnnouncementId == announcement.Id)
                 .ToDictionaryAsync(d => d.Email);
@@ -294,7 +297,7 @@ namespace SportsReservationAPI.Services
             }
 
             announcement.BatchesSent++;
-            announcement.LastBatchAt = now;
+            announcement.LastBatchAt = batchStartedAt;
             var finished = !PendingTeams(teams, deliveries).Any();
             if (finished)
                 announcement.Status = AnnouncementStatus.Finished;

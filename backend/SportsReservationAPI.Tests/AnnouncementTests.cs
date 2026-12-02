@@ -430,6 +430,50 @@ public class AnnouncementTests
     }
 
     [Fact]
+    public async Task Scheduler_ABatchThatTakesTimeToSend_DoesNotPushTheNextOneLater()
+    {
+        await ClearAnnouncementsAsync();
+        await EnsureTeamsAsync(4);
+        var adminJwt = await _fixture.GetAdminJwtAsync();
+        var subject = UniqueSubject("SameTime");
+
+        // Every email of this announcement takes 5 minutes to send (on the test clock).
+        Mailgun.Refuse = (_, s) =>
+        {
+            if (s == subject) Clock.Advance(TimeSpan.FromMinutes(5));
+            return false;
+        };
+        try
+        {
+            var firstStarted = Clock.GetUtcNow();
+            var start = await StartAsync(adminJwt, subject, batchSize: 1);
+            Assert.Equal(HttpStatusCode.OK, start.StatusCode);
+            Assert.True(Clock.GetUtcNow() > firstStarted);
+            var progress = await JsonAsync(start);
+            Assert.Equal(firstStarted.UtcDateTime, progress.GetProperty("lastBatchAt").GetDateTime().ToUniversalTime());
+
+            // Due exactly 24 hours after batch 1 started, not after it ended.
+            Clock.Advance(firstStarted + TimeSpan.FromHours(24) - Clock.GetUtcNow());
+            Assert.Equal(1, await RunDueBatchAsync());
+
+            // Same for a scheduled batch: batch 3 is due 24 hours after batch 2 started.
+            Clock.Advance(firstStarted + TimeSpan.FromHours(48) - TimeSpan.FromMinutes(1) - Clock.GetUtcNow());
+            Assert.Equal(0, await RunDueBatchAsync());
+            Clock.Advance(TimeSpan.FromMinutes(1));
+            Assert.Equal(1, await RunDueBatchAsync());
+
+            var current = await JsonAsync(await CurrentAsync(adminJwt));
+            Assert.Equal(3, current.GetProperty("batchesSent").GetInt32());
+            Assert.Equal((firstStarted + TimeSpan.FromHours(48)).UtcDateTime,
+                current.GetProperty("lastBatchAt").GetDateTime().ToUniversalTime());
+        }
+        finally
+        {
+            Mailgun.Refuse = null;
+        }
+    }
+
+    [Fact]
     public async Task Scheduler_AfterAGapOfDays_SendsOneOverdueBatch_ThenWaits24HoursFromIt()
     {
         await ClearAnnouncementsAsync();
