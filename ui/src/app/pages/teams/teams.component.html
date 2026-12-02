@@ -8,7 +8,7 @@
         </div>
         <nav class="nav-links">
             <button class="nav-btn active">Équipes</button>
-            <button class="nav-btn" routerLink="/players">Joueurs</button>
+            <button class="nav-btn" routerLink="/players">Participants</button>
             <button class="nav-btn" routerLink="/annonce">Annonce</button>
         </nav>
         <div class="user-area">
@@ -22,7 +22,7 @@
         <div class="page-title">
             <h1>Équipes</h1>
             <span class="count" *ngIf="!isLoading && !error">{{ teams.length }} équipes · {{ totalPlayers }}
-                joueurs</span>
+                participants</span>
             <button class="bulk-send-trigger-btn" *ngIf="!isLoading && !error && pendingAccountsCount > 0"
                 (click)="bulkActivation.openConfirm()">
                 Envoyer les emails d'activation ({{ pendingAccountsCount }} en attente)
@@ -36,7 +36,7 @@
             </div>
             <div class="kpi-tile">
                 <div class="kpi-value">{{ totalPlayers }}</div>
-                <div class="kpi-label">Joueurs</div>
+                <div class="kpi-label">Participants</div>
             </div>
             <div class="kpi-tile">
                 <div class="kpi-value">{{ paidCount }}</div>
