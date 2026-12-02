@@ -4,6 +4,8 @@ import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { AuthService } from '../../services/auth/auth.service';
 import { environment } from '../../core/runtime-env';
+import { CATEGORY_LABELS } from '../../models/category';
+import { BULK_SEND_STATUS } from '../../models/bulk-send-status';
 
 interface Player {
   id: number;
@@ -216,12 +218,7 @@ export class TeamsComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   getCategoryLabel(value: string): string {
-    const labels: Record<string, string> = {
-      man: 'Homme',
-      woman: 'Femme',
-      mixt: 'Mixte'
-    };
-    return labels[value] ?? value;
+    return CATEGORY_LABELS[value] ?? value;
   }
 
   sort(field: 'name' | 'version' | 'administration' | 'category'): void {
@@ -339,7 +336,7 @@ export class TeamsComponent implements OnInit, AfterViewInit, OnDestroy {
         this.showBulkConfirm = false;
         this.bulkResults = results;
         for (const result of results) {
-          if (result.status !== 'sent') continue;
+          if (result.status !== BULK_SEND_STATUS.sent) continue;
           const team = this.teams.find(t => t.id === result.teamId);
           if (team) team.hasAccount = true;
           if (this.selectedTeam?.id === result.teamId) this.selectedTeam.hasAccount = true;
@@ -353,14 +350,14 @@ export class TeamsComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   bulkResultsSentCount(): number {
-    return this.bulkResults?.filter(r => r.status === 'sent').length ?? 0;
+    return this.bulkResults?.filter(r => r.status === BULK_SEND_STATUS.sent).length ?? 0;
   }
 
   bulkResultsFailedCount(): number {
-    return this.bulkResults?.filter(r => r.status === 'failed').length ?? 0;
+    return this.bulkResults?.filter(r => r.status === BULK_SEND_STATUS.failed).length ?? 0;
   }
 
   failedResults(): { teamId: number; teamName: string; status: string; error?: string }[] {
-    return this.bulkResults?.filter(r => r.status === 'failed') ?? [];
+    return this.bulkResults?.filter(r => r.status === BULK_SEND_STATUS.failed) ?? [];
   }
 }

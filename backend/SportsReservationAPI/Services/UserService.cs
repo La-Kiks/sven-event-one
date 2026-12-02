@@ -34,7 +34,7 @@ namespace SportsReservationAPI.Services
             var user = new User
             {
                 Username = email,
-                Role = "User",
+                Role = UserRoles.User,
                 PasswordHash = "",
                 EmailVerified = false
             };
@@ -94,7 +94,7 @@ namespace SportsReservationAPI.Services
         }
 
         // Admin-triggered bulk backfill: prepares an account for every team missing a
-        // verified one, then sends all activation emails in parallel batches of 5 (DB
+        // verified one, then sends all activation emails in parallel batches via BatchedSend (DB
         // writes stay sequential — DbContext isn't safe for concurrent use — only the
         // independent Mailgun HTTP calls are parallelized). Returns one result per team
         // attempted; teams already fully verified are excluded from the query entirely.
@@ -115,7 +115,7 @@ namespace SportsReservationAPI.Services
 
                 if (team.Players.Count == 0)
                 {
-                    result.Status = "failed";
+                    result.Status = BulkSendStatus.Failed;
                     result.Error = "Équipe sans participant.";
                     results.Add(result);
                     continue;
@@ -139,7 +139,7 @@ namespace SportsReservationAPI.Services
                 }
                 catch (ValidationException ex)
                 {
-                    result.Status = "failed";
+                    result.Status = BulkSendStatus.Failed;
                     result.Error = ex.Message;
                     results.Add(result);
                     continue;
@@ -151,17 +151,12 @@ namespace SportsReservationAPI.Services
 
             await _context.SaveChangesAsync();
 
-            const int batchSize = 5;
-            for (var i = 0; i < toSend.Count; i += batchSize)
+            await BatchedSend.RunAsync(toSend, async item =>
             {
-                var batch = toSend.Skip(i).Take(batchSize);
-                await Task.WhenAll(batch.Select(async item =>
-                {
-                    var sent = await _mailService.SendActivationEmailAsync(item.Email, item.FirstName, item.ActivationUrl);
-                    item.Result.Status = sent ? "sent" : "failed";
-                    if (!sent) item.Result.Error = "Échec de l'envoi de l'email.";
-                }));
-            }
+                var sent = await _mailService.SendActivationEmailAsync(item.Email, item.FirstName, item.ActivationUrl);
+                item.Result.Status = sent ? BulkSendStatus.Sent : BulkSendStatus.Failed;
+                if (!sent) item.Result.Error = "Échec de l'envoi de l'email.";
+            });
 
             return results;
         }
@@ -187,7 +182,7 @@ namespace SportsReservationAPI.Services
             if (_rateLimiter.IsGlobalCapReached())
                 throw new RateLimitExceededException("Trop de demandes de réinitialisation aujourd'hui. Réessayez demain.");
 
-            var user = await _context.Users.FirstOrDefaultAsync(u => u.Username == email && u.Role == "User");
+            var user = await _context.Users.FirstOrDefaultAsync(u => u.Username == email && u.Role == UserRoles.User);
             if (user == null || user.TeamId == null)
                 return;
 

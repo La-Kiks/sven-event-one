@@ -1,12 +1,13 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SportsReservationAPI.Models.User;
 using SportsReservationAPI.Services;
 
 namespace SportsReservationAPI.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = UserRoles.Admin)]
     public class PlayersController : ControllerBase
     {
         private readonly PlayerService _playerService;

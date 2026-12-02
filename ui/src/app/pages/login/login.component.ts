@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../services/auth/auth.service';
+import { USER_ROLE } from '../../models/user-role';
 
 @Component({
   selector: 'app-login',
@@ -49,6 +50,6 @@ export class LoginComponent {
   }
 
   private homeRouteFor(role: string | undefined): string {
-    return role === 'Admin' ? '/teams' : '/mon-equipe';
+    return role === USER_ROLE.admin ? '/teams' : '/mon-equipe';
   }
 }

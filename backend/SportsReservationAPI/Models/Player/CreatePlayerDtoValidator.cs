@@ -9,7 +9,6 @@ namespace SportsReservationAPI.Models.Player
         // "non-empty", so a malformed direct API call can't leave a team with a
         // Category/Outfit value the frontend has no matching radio option for
         // (which renders as a silently-blank field instead of a validation error).
-        private static readonly HashSet<string> ValidCategories = ["man", "woman", "mixt"];
         private static readonly HashSet<string> ValidOutfits = ["yes", "lend", "no"];
 
         public CreatePlayerDtoValidator()
@@ -32,7 +31,7 @@ namespace SportsReservationAPI.Models.Player
 
             RuleFor(p => p.Category)
                 .NotEmpty().WithMessage("Category is required.")
-                .Must(ValidCategories.Contains).WithMessage("Category must be one of: man, woman, mixt.");
+                .Must(Categories.All.Contains).WithMessage("Category must be one of: man, woman, mixt.");
 
             RuleFor(p => p.Outfit)
                 .NotEmpty().WithMessage("Outfit is required.")

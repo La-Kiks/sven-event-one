@@ -4,7 +4,7 @@ namespace SportsReservationAPI.Models.User
     {
         public int TeamId { get; set; }
         public string TeamName { get; set; } = "";
-        public string Status { get; set; } = ""; // "sent" | "failed"
+        public string Status { get; set; } = ""; // BulkSendStatus.Sent | BulkSendStatus.Failed
         public string? Error { get; set; }
     }
 }

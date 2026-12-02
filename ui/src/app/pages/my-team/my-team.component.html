@@ -187,21 +187,13 @@
                         <div>
                             <p class="chip-caption">Catégorie <span class="required">*</span></p>
                             <div class="chip-group" role="radiogroup" aria-label="Catégorie">
+                                @for (option of categoryOptions; track option.value) {
                                 <label class="chip"
-                                    [class.chip--active]="form.get('player1.category')?.value === 'man'">
-                                    <input class="chip__input" type="radio" value="man" formControlName="category">
-                                    Homme
+                                    [class.chip--active]="form.get('player1.category')?.value === option.value">
+                                    <input class="chip__input" type="radio" [value]="option.value" formControlName="category">
+                                    {{ option.label }}
                                 </label>
-                                <label class="chip"
-                                    [class.chip--active]="form.get('player1.category')?.value === 'woman'">
-                                    <input class="chip__input" type="radio" value="woman" formControlName="category">
-                                    Femme
-                                </label>
-                                <label class="chip"
-                                    [class.chip--active]="form.get('player1.category')?.value === 'mixt'">
-                                    <input class="chip__input" type="radio" value="mixt" formControlName="category">
-                                    Mixte
-                                </label>
+                                }
                             </div>
                             @if (errorMessage('player1.category'); as msg) {
                             <p class="field-error">{{ msg }}</p>
@@ -309,21 +301,13 @@
                         <div>
                             <p class="chip-caption">Catégorie <span class="required">*</span></p>
                             <div class="chip-group" role="radiogroup" aria-label="Catégorie">
+                                @for (option of categoryOptions; track option.value) {
                                 <label class="chip"
-                                    [class.chip--active]="form.get('player2.category')?.value === 'man'">
-                                    <input class="chip__input" type="radio" value="man" formControlName="category">
-                                    Homme
+                                    [class.chip--active]="form.get('player2.category')?.value === option.value">
+                                    <input class="chip__input" type="radio" [value]="option.value" formControlName="category">
+                                    {{ option.label }}
                                 </label>
-                                <label class="chip"
-                                    [class.chip--active]="form.get('player2.category')?.value === 'woman'">
-                                    <input class="chip__input" type="radio" value="woman" formControlName="category">
-                                    Femme
-                                </label>
-                                <label class="chip"
-                                    [class.chip--active]="form.get('player2.category')?.value === 'mixt'">
-                                    <input class="chip__input" type="radio" value="mixt" formControlName="category">
-                                    Mixte
-                                </label>
+                                }
                             </div>
                             @if (errorMessage('player2.category'); as msg) {
                             <p class="field-error">{{ msg }}</p>

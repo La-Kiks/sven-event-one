@@ -6,8 +6,6 @@ namespace SportsReservationAPI.Services
 {
     public class AnnouncementService
     {
-        private const int BatchSize = 5;
-
         private readonly ReservationContext _context;
         private readonly MailService _mailService;
         private readonly UnsubscribeLinkService _unsubscribeLinks;
@@ -45,7 +43,7 @@ namespace SportsReservationAPI.Services
         }
 
         // One Mailgun call per recipient (never several addresses in one message),
-        // in parallel batches of 5, the same shape as the bulk activation send.
+        // in parallel batches via BatchedSend, shared with the bulk activation send.
         public async Task<AnnouncementSendResult> SendToAllAsync(string subject, string message)
         {
             var recipients = await GetRecipientsAsync();
@@ -53,18 +51,14 @@ namespace SportsReservationAPI.Services
             var failures = new System.Collections.Concurrent.ConcurrentBag<AnnouncementFailure>();
             var sentCount = 0;
 
-            for (var i = 0; i < recipients.Count; i += BatchSize)
+            await BatchedSend.RunAsync(recipients, async r =>
             {
-                var batch = recipients.Skip(i).Take(BatchSize);
-                await Task.WhenAll(batch.Select(async r =>
-                {
-                    var sent = await _mailService.SendAnnouncementEmailAsync(r.Email, r.FirstName, subject, message, _unsubscribeLinks.BuildUrl(r.Email));
-                    if (sent)
-                        Interlocked.Increment(ref sentCount);
-                    else
-                        failures.Add(new AnnouncementFailure { Email = r.Email, Error = "Échec de l'envoi de l'email." });
-                }));
-            }
+                var sent = await _mailService.SendAnnouncementEmailAsync(r.Email, r.FirstName, subject, message, _unsubscribeLinks.BuildUrl(r.Email));
+                if (sent)
+                    Interlocked.Increment(ref sentCount);
+                else
+                    failures.Add(new AnnouncementFailure { Email = r.Email, Error = "Échec de l'envoi de l'email." });
+            });
 
             result.Sent = sentCount;
             result.Failures = failures.OrderBy(f => f.Email).ToList();

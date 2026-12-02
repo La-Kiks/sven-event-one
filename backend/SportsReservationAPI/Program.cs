@@ -183,7 +183,7 @@ if (apiSettings?.Environment == "Development")
         {
             Username = adminUsername,
             PasswordHash = BCrypt.Net.BCrypt.HashPassword(adminPassword),
-            Role = "Admin"
+            Role = UserRoles.Admin
         });
         seedContext.SaveChanges();
         Console.WriteLine($"Dev admin account seeded: {adminUsername}");

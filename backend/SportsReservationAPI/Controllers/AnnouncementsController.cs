@@ -1,13 +1,14 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SportsReservationAPI.Models.Announcement;
+using SportsReservationAPI.Models.User;
 using SportsReservationAPI.Services;
 
 namespace SportsReservationAPI.Controllers
 {
     [Route("api/announcements")]
     [ApiController]
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = UserRoles.Admin)]
     public class AnnouncementsController : ControllerBase
     {
         private readonly AnnouncementService _announcementService;

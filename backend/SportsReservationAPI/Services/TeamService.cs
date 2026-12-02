@@ -80,7 +80,7 @@ namespace SportsReservationAPI.Services
         private static string DetermineTeamCategory(string cat1, string cat2)
         {
             if (cat1 == cat2) return cat1; 
-            return "mixt"; 
+            return Categories.Mixt; 
         }
 
         public async Task<Team?> GetTeamWithPlayersAsync(int teamId)
@@ -99,7 +99,7 @@ namespace SportsReservationAPI.Services
                 .ToListAsync();
         }
 
-        // Resolves the team belonging to a logged-in participant (User.Role == "User").
+        // Resolves the team belonging to a logged-in participant (User.Role == UserRoles.User).
         public async Task<Team?> GetTeamByUserIdAsync(int userId)
         {
             var user = await _context.Users.FindAsync(userId);

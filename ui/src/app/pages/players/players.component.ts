@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { AuthService } from '../../services/auth/auth.service';
 import { environment } from '../../core/runtime-env';
+import { CATEGORY_LABELS } from '../../models/category';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 
 interface Player {
@@ -97,12 +98,7 @@ export class PlayersComponent implements OnInit {
   }
 
   getCategoryLabel(value: string): string {
-    const labels: Record<string, string> = {
-      man: 'Homme',
-      woman: 'Femme',
-      mixt: 'Mixte'
-    };
-    return labels[value] ?? value;
+    return CATEGORY_LABELS[value] ?? value;
   }
 
   getOutfitLabel(value: string): string {

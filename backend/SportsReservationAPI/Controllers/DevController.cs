@@ -31,11 +31,11 @@ namespace SportsReservationAPI.Controllers
 
             var samples = new[]
             {
-                (Team: "Les Foudres", Version: "short", Admin: "nationale", P1Cat: "man", P2Cat: "woman"),
-                (Team: "Team Alpha", Version: "long", Admin: "gendarmerie", P1Cat: "man", P2Cat: "man"),
-                (Team: "Les Panthères", Version: "short", Admin: "municipale", P1Cat: "woman", P2Cat: "woman"),
-                (Team: "Escouade 54", Version: "long", Admin: "pompier", P1Cat: "man", P2Cat: "woman"),
-                (Team: "Team Bravo", Version: "short", Admin: "militaire", P1Cat: "woman", P2Cat: "man"),
+                (Team: "Les Foudres", Version: "short", Admin: "nationale", P1Cat: Categories.Man, P2Cat: Categories.Woman),
+                (Team: "Team Alpha", Version: "long", Admin: "gendarmerie", P1Cat: Categories.Man, P2Cat: Categories.Man),
+                (Team: "Les Panthères", Version: "short", Admin: "municipale", P1Cat: Categories.Woman, P2Cat: Categories.Woman),
+                (Team: "Escouade 54", Version: "long", Admin: "pompier", P1Cat: Categories.Man, P2Cat: Categories.Woman),
+                (Team: "Team Bravo", Version: "short", Admin: "militaire", P1Cat: Categories.Woman, P2Cat: Categories.Man),
             };
 
             var suffix = Guid.NewGuid().ToString("N")[..8];

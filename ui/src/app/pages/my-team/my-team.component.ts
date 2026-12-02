@@ -5,6 +5,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { AuthService } from '../../services/auth/auth.service';
 import { TeamService } from '../../services/team.service';
 import { TeamDto } from '../../models/team-dto';
+import { CATEGORY_OPTIONS } from '../../models/category';
 import { environment } from '../../core/runtime-env';
 
 @Component({
@@ -16,6 +17,7 @@ import { environment } from '../../core/runtime-env';
 })
 export class MyTeamComponent implements OnInit {
   readonly eventDateLabel = environment.eventDateLabel;
+  readonly categoryOptions = CATEGORY_OPTIONS;
 
   isLoading = true;
   loadError = '';
