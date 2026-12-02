@@ -9,6 +9,9 @@ namespace SportsReservationAPI.Models.Announcement
         public required string Subject { get; set; }
         public required string Message { get; set; }
         public int BatchSize { get; set; }
+        // Participant 1 of a team whose account is pending gets the announcement and
+        // their activation link in one combined email (issue #37).
+        public bool IncludeActivationLink { get; set; }
 
         // Stored as a string so new statuses need no migration.
         public AnnouncementStatus Status { get; set; }

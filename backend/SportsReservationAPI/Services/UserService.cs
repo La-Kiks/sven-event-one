@@ -159,9 +159,13 @@ namespace SportsReservationAPI.Services
             return new PendingAccountActivation(user, user.Username, participant1.FirstName, BuildActivationUrl(user.VerificationToken!));
         }
 
+        // The page an activation link leads to. Without a token it only says the link is
+        // incomplete: used as the sample link of an announcement's test send.
+        public string ActivationPageUrl => $"{_apiSettings.FrontendBaseUrl}/activer-compte";
+
         public string BuildActivationUrl(string token)
         {
-            return $"{_apiSettings.FrontendBaseUrl}/activer-compte?token={token}";
+            return $"{ActivationPageUrl}?token={token}";
         }
 
         // Public self-service password reset. Reuses the activation token fields

@@ -41,7 +41,7 @@ namespace SportsReservationAPI.Controllers
         [HttpPost("test")]
         public async Task<IActionResult> SendTest([FromBody] TestAnnouncementDto dto)
         {
-            var sent = await _announcementService.SendTestAsync(dto.ToEmail, dto.Subject, dto.Message);
+            var sent = await _announcementService.SendTestAsync(dto.ToEmail, dto.Subject, dto.Message, dto.IncludeActivationLink);
             if (!sent)
                 return StatusCode(StatusCodes.Status502BadGateway,
                     new { error = "L'email de test n'a pas pu être envoyé. Vérifiez la configuration Mailgun." });
@@ -55,7 +55,7 @@ namespace SportsReservationAPI.Controllers
         {
             try
             {
-                return Ok(await _announcementService.StartAsync(dto.Subject, dto.Message, dto.BatchSize));
+                return Ok(await _announcementService.StartAsync(dto.Subject, dto.Message, dto.BatchSize, dto.IncludeActivationLink));
             }
             catch (AnnouncementConflictException ex)
             {
