@@ -1,15 +1,6 @@
 @use "variables" as *;
 
-$surface: #0a0a0a;
-$field-bg: #141414;
-$field-locked-bg: #1c1c1c;
-$border: rgba(255, 255, 255, 0.1);
-$field-border: rgba(255, 255, 255, 0.14);
-$text-secondary: rgba(255, 255, 255, 0.55);
-$text-tertiary: rgba(255, 255, 255, 0.4);
 $text-caption: rgba(255, 255, 255, 0.45);
-$radius: 2px;
-$gutter: clamp(1rem, 4vw, 3rem);
 
 :host {
   display: block;
