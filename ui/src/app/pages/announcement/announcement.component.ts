@@ -44,6 +44,8 @@ export class AnnouncementComponent implements OnInit, OnDestroy {
   subject = '';
   message = '';
   batchSize = 20;
+  // Participant 1 of a pending account gets the announcement and their activation link in one email.
+  includeActivationLink = true;
 
   preview: AnnouncementPreview | null = null;
   previewError = '';
@@ -126,7 +128,7 @@ export class AnnouncementComponent implements OnInit, OnDestroy {
     this.testError = '';
 
     const toEmail = this.testEmail.trim();
-    this.announcementService.sendTest(this.subject, this.message, toEmail).subscribe({
+    this.announcementService.sendTest(this.subject, this.message, toEmail, this.includeActivationLink).subscribe({
       next: () => {
         this.isSendingTest = false;
         this.testSuccess = `Test envoyé à ${toEmail}.`;
@@ -172,7 +174,7 @@ export class AnnouncementComponent implements OnInit, OnDestroy {
     this.isStarting = true;
     this.startError = '';
 
-    this.announcementService.start(this.subject, this.message, this.batchSize).subscribe({
+    this.announcementService.start(this.subject, this.message, this.batchSize, this.includeActivationLink).subscribe({
       next: (progress) => {
         this.isStarting = false;
         this.confirmPreview = null;
@@ -180,6 +182,7 @@ export class AnnouncementComponent implements OnInit, OnDestroy {
         // The text is saved: a later announcement starts from a blank composer.
         this.subject = '';
         this.message = '';
+        this.includeActivationLink = true;
         this.testSuccess = '';
         this.show(progress);
       },

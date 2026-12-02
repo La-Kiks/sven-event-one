@@ -36,6 +36,9 @@ namespace SportsReservationAPI.Migrations
                     b.Property<int>("BatchesSent")
                         .HasColumnType("int");
 
+                    b.Property<bool>("IncludeActivationLink")
+                        .HasColumnType("bit");
+
                     b.Property<DateTime?>("LastBatchAt")
                         .HasColumnType("datetime2");
 

@@ -6,6 +6,7 @@ namespace SportsReservationAPI.Models.Announcement
         public string Subject { get; set; } = string.Empty;
         public string Message { get; set; } = string.Empty;
         public int BatchSize { get; set; }
+        public bool IncludeActivationLink { get; set; }
         // Lower-case status name: "sending", "paused", "finished" or "cancelled".
         public string Status { get; set; } = string.Empty;
         public DateTime StartedAt { get; set; }
@@ -35,5 +36,8 @@ namespace SportsReservationAPI.Models.Announcement
         public int Teams { get; set; }
         public int Addresses { get; set; }
         public int Batches { get; set; }
+        // Teams whose account is pending (none yet, or not activated): their
+        // participant 1 gets the combined email when the activation link is included.
+        public int PendingAccounts { get; set; }
     }
 }

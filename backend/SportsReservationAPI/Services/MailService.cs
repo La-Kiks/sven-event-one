@@ -63,28 +63,43 @@ public class MailService
     private const string Signature = "Sport Challenge Police 54";
     private static readonly Regex UrlPattern = new(@"https?://[^\s<]+", RegexOptions.Compiled);
 
+    // Activation block of the combined announcement email (issue #37), wording agreed
+    // with the client. Our own constants: inserted as-is, like the footer.
+    private const string ActivationHeading = "Activez le compte de votre équipe";
+    private const string ActivationParagraph =
+        "Vous avez inscrit votre équipe : activez son compte pour vous connecter, vérifier vos informations et confirmer votre venue.";
+    private const string ActivationLinkLabel = "Activer mon compte";
+    private const string ActivationValidity =
+        "Ce lien est valable 7 jours. Passé ce délai, utilisez « Mot de passe oublié » sur la page de connexion.";
+
     // Admin-written announcement (AnnouncementService). Same never-throw contract as
-    // the other senders: false on any failure or missing Mailgun config.
-    public Task<bool> SendAnnouncementEmailAsync(string toEmail, string? toName, string subject, string message, string unsubscribeUrl)
+    // the other senders: false on any failure or missing Mailgun config. With an
+    // activation URL it is the combined email: the activation block goes between the
+    // message and the unsubscribe footer.
+    public Task<bool> SendAnnouncementEmailAsync(string toEmail, string? toName, string subject, string message, string unsubscribeUrl,
+        string? activationUrl = null)
     {
         return SendEmailAsync(
             toEmail,
             toName ?? "",
             subject,
-            BuildAnnouncementText(toName, message, unsubscribeUrl),
-            BuildAnnouncementHtml(toName, message, unsubscribeUrl));
+            BuildAnnouncementText(toName, message, unsubscribeUrl, activationUrl),
+            BuildAnnouncementHtml(toName, message, unsubscribeUrl, activationUrl));
     }
 
-    public static string BuildAnnouncementText(string? toName, string message, string unsubscribeUrl)
+    public static string BuildAnnouncementText(string? toName, string message, string unsubscribeUrl, string? activationUrl = null)
     {
         var greeting = string.IsNullOrWhiteSpace(toName) ? "Bonjour," : $"Bonjour {toName},";
         var body = message.Replace("\r\n", "\n").Trim();
-        return $"{greeting}\n\n{body}\n\n{AnnouncementFooter}\n\n{UnsubscribeSentence} Se désabonner : {unsubscribeUrl}\n\n{Signature}";
+        var activation = activationUrl == null
+            ? ""
+            : $"{ActivationHeading}\n{ActivationParagraph}\n{ActivationLinkLabel} : {activationUrl}\n{ActivationValidity}\n\n";
+        return $"{greeting}\n\n{body}\n\n{activation}{AnnouncementFooter}\n\n{UnsubscribeSentence} Se désabonner : {unsubscribeUrl}\n\n{Signature}";
     }
 
     // Everything the admin typed is HTML-encoded FIRST; only then are paragraphs,
     // line breaks and links added, so the message can never inject markup.
-    public static string BuildAnnouncementHtml(string? toName, string message, string unsubscribeUrl)
+    public static string BuildAnnouncementHtml(string? toName, string message, string unsubscribeUrl, string? activationUrl = null)
     {
         var greeting = string.IsNullOrWhiteSpace(toName)
             ? "Bonjour,"
@@ -100,12 +115,20 @@ public class MailService
             });
 
         return $"<p>{greeting}</p>{string.Concat(paragraphs)}" +
+               (activationUrl == null ? "" : BuildActivationBlockHtml(activationUrl)) +
                // Footer and signature are our own constants, not user input: inserted as-is
                // so "é"/"à" stay readable (WebUtility.HtmlEncode would turn them into &#233;).
                $"<p style=\"color:#666;font-size:12px\">{AnnouncementFooter}</p>" +
                $"<p style=\"color:#666;font-size:12px\">{UnsubscribeSentence} <a href=\"{WebUtility.HtmlEncode(unsubscribeUrl)}\">Se désabonner</a></p>" +
                $"<p>{Signature}</p>";
     }
+
+    // The link is styled like the activation email's: a plain link in its own paragraph.
+    private static string BuildActivationBlockHtml(string activationUrl) =>
+        $"<p><strong>{ActivationHeading}</strong></p>" +
+        $"<p>{ActivationParagraph}</p>" +
+        $"<p><a href=\"{WebUtility.HtmlEncode(activationUrl)}\">{ActivationLinkLabel}</a></p>" +
+        $"<p>{ActivationValidity}</p>";
 
     private async Task<bool> SendEmailAsync(string toEmail, string toName, string subject, string text, string html)
     {
