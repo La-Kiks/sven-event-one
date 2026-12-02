@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using SportsReservationAPI.Exceptions;
 using SportsReservationAPI.Models;
 using SportsReservationAPI.Models.User;
@@ -35,6 +36,7 @@ namespace SportsReservationAPI.Controllers
         }
 
         [HttpPost("login")]
+        [AllowAnonymous]
         public IActionResult Login([FromBody] LoginRequest request)
         {
             // Counted atomically before the password check so neither a locked-out
@@ -64,6 +66,7 @@ namespace SportsReservationAPI.Controllers
 
         // Verifies the email + sets the initial password in one step, then logs the user in directly.
         [HttpPost("activate")]
+        [AllowAnonymous]
         public async Task<IActionResult> Activate([FromBody] ActivateAccountDto dto)
         {
             try
@@ -91,6 +94,7 @@ namespace SportsReservationAPI.Controllers
         // generic 200 message regardless of whether the email exists or is
         // under cooldown, to avoid revealing which emails have an account.
         [HttpPost("forgot-password")]
+        [AllowAnonymous]
         public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordDto dto)
         {
             try

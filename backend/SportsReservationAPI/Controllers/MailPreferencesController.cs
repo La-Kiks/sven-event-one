@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SportsReservationAPI.Models.MailPreferences;
 using SportsReservationAPI.Services;
@@ -24,6 +25,7 @@ namespace SportsReservationAPI.Controllers
         }
 
         [HttpPost("unsubscribe")]
+        [AllowAnonymous]
         public async Task<IActionResult> Unsubscribe([FromBody] UnsubscribeDto dto)
         {
             if (!_unsubscribeLinkService.Verify(dto.Email, dto.Sig))

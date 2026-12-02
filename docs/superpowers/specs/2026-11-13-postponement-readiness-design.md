@@ -99,6 +99,12 @@ Why per username and not per IP: the test suite logs in many times from the same
 
 Frontend: `login.component.ts` shows the `429` message in the existing error banner instead of the generic "identifiants incorrects".
 
+**Accepted behaviours (amended 2026-12-02):**
+
+- **The limiter counts every attempt, not only failures.** `TryBeginAttempt` atomically checks the lockout and counts the attempt before the password is checked (so a parallel burst can't slip extra guesses past a check-then-record gap); a successful login then calls `Reset`. This is equivalent to counting failures: a success always clears the counter, so only failed attempts ever accumulate.
+- **`/api/auth/activate` clears the login lockout.** A successful activation (which also covers a completed password reset, since both use the same link) logs the user in and calls `Reset` for their username. Proving control of the email inbox is accepted as stronger than the password-guess lockout, so a locked-out participant can recover through "forgot password" without waiting 15 minutes.
+- The 429 body is `{ error: "..." }` like every other API error, not `{ message: "..." }` as written above.
+
 ## 4. Tests (written first, per CLAUDE.md)
 
 New `AnnouncementTests.cs` in the shared `[Collection("Api")]`. The test container has no Mailgun config, so every send results in `failed` / `502`. The tests check selection, dedup, auth and validation, not delivery:
