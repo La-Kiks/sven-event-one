@@ -70,7 +70,7 @@ namespace SportsReservationAPI.Services
             if (team == null || team.Players.Count == 0)
                 throw new ValidationException("Équipe introuvable ou sans participant.");
 
-            if (team.Account != null && team.Account.EmailVerified)
+            if (!team.HasPendingAccount())
                 throw new AccountAlreadyActivatedException("Ce compte est déjà activé.");
 
             var activation = await PreparePendingAccountAsync(team);
@@ -92,7 +92,7 @@ namespace SportsReservationAPI.Services
             var teams = await _context.Teams
                 .Include(t => t.Players)
                 .Include(t => t.Account)
-                .Where(t => t.Account == null || !t.Account.EmailVerified)
+                .Where(Team.IsAccountPending)
                 .ToListAsync();
 
             var results = new List<BulkAccountResult>();
@@ -125,7 +125,7 @@ namespace SportsReservationAPI.Services
             {
                 var sent = await _mailService.SendActivationEmailAsync(item.Email, item.FirstName, item.ActivationUrl);
                 item.Result.Status = sent ? BulkSendStatus.Sent : BulkSendStatus.Failed;
-                if (!sent) item.Result.Error = "Échec de l'envoi de l'email.";
+                if (!sent) item.Result.Error = MailService.SendFailedMessage;
             });
 
             return results;

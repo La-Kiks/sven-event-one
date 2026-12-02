@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using SportsReservationAPI.Exceptions;
 using SportsReservationAPI.Models;
 using SportsReservationAPI.Models.Announcement;
+using SportsReservationAPI.Models.Team;
 
 namespace SportsReservationAPI.Services
 {
@@ -21,7 +22,6 @@ namespace SportsReservationAPI.Services
         public const string AlreadyPausedMessage = "L'annonce est déjà en pause.";
         public const string AlreadySendingMessage = "L'annonce est déjà en cours d'envoi.";
         public const string EndedMessage = "Cette annonce est terminée ou annulée : elle ne peut plus être modifiée.";
-        private const string SendFailedMessage = "Échec de l'envoi de l'email.";
         private const string ActivationSendFailedMessage = "Échec de l'envoi de l'email d'activation.";
 
         // Time between two batches; LastBatchAt is the reference.
@@ -66,7 +66,7 @@ namespace SportsReservationAPI.Services
         {
             var teams = await LoadTeamsAsync(null);
             var addresses = teams.SelectMany(t => t.Addresses).Select(a => a.Key).Distinct().Count();
-            var pendingAccounts = await _context.Teams.CountAsync(t => t.Account == null || !t.Account.EmailVerified);
+            var pendingAccounts = await _context.Teams.CountAsync(Team.IsAccountPending);
             return new AnnouncementPreviewDto
             {
                 Teams = teams.Count,
@@ -282,7 +282,7 @@ namespace SportsReservationAPI.Services
                 {
                     delivery.Sent = sent;
                     delivery.ActivationHandled = sent && activationUrls.ContainsKey(r.Key);
-                    delivery.LastError = sent ? null : SendFailedMessage;
+                    delivery.LastError = sent ? null : MailService.SendFailedMessage;
                 }
                 delivery.LastAttemptAt = now;
             }
@@ -325,7 +325,8 @@ namespace SportsReservationAPI.Services
             var teams = await _context.Teams
                 .Include(t => t.Players)
                 .Include(t => t.Account)
-                .Where(t => teamIds.Contains(t.Id) && (t.Account == null || !t.Account.EmailVerified))
+                .Where(t => teamIds.Contains(t.Id))
+                .Where(Team.IsAccountPending)
                 .OrderBy(t => t.Id)
                 .ToListAsync();
 
@@ -396,7 +397,7 @@ namespace SportsReservationAPI.Services
                 {
                     Email = d.Email,
                     TeamName = d.Sent ? activationTeamByAddress[d.Email] : teamNameByAddress[d.Email],
-                    Error = d.LastError ?? SendFailedMessage,
+                    Error = d.LastError ?? MailService.SendFailedMessage,
                     LastAttemptAt = AsUtc(d.LastAttemptAt)
                 })
                 .ToList();
@@ -441,10 +442,12 @@ namespace SportsReservationAPI.Services
                 {
                     t.Id,
                     t.Name,
-                    AccountPending = t.Account == null || !t.Account.EmailVerified,
                     Players = t.Players.OrderBy(p => p.Id).Select(p => new { p.Email, p.FirstName }).ToList()
                 })
                 .ToListAsync();
+            HashSet<int> pendingIds = withActivation
+                ? (await query.Where(Team.IsAccountPending).Select(t => t.Id).ToListAsync()).ToHashSet()
+                : [];
 
             return rows.Select(t =>
                 {
@@ -454,7 +457,7 @@ namespace SportsReservationAPI.Services
                         .Select(g => new Address(g.Key, g.First().Email.Trim(), g.First().FirstName))
                         .ToList();
                     var participant1 = t.Players.FirstOrDefault();
-                    var activation = withActivation && t.AccountPending
+                    var activation = pendingIds.Contains(t.Id)
                         && participant1 != null && !string.IsNullOrWhiteSpace(participant1.Email)
                         ? addresses.First(a => a.Key == UnsubscribeLinkService.Normalize(participant1.Email))
                         : null;

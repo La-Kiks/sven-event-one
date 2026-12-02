@@ -9,6 +9,9 @@ namespace SportsReservationAPI.Services;
 
 public class MailService
 {
+    // Shown for a send that failed, in announcement deliveries and bulk account activation.
+    public const string SendFailedMessage = "Échec de l'envoi de l'email.";
+
     private readonly HttpClient _httpClient;
     private readonly MailSettings _mailSettings;
     private readonly ILogger<MailService> _logger;
