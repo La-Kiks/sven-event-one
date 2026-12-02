@@ -1,0 +1,349 @@
+@use "variables" as *;
+@use "../badges";
+@use "../confirm";
+@use "../skeleton";
+
+// Fallback for the top bar's height; the page sets the real value as the
+// --top-bar-height custom property on its host, which this panel inherits.
+$top-bar-height: 4.5rem;
+
+// .clickable payment badges render as real <button> elements (native keyboard/focus
+// support); the shared .team-badge rules reset button-default chrome.
+.team-badge.clickable {
+  cursor: pointer;
+  transition: filter 0.15s;
+
+  &:hover {
+    filter: brightness(1.3);
+  }
+
+  &:focus-visible {
+    outline: 2px solid $main-color;
+    outline-offset: 2px;
+  }
+}
+
+// ── Payment toggle confirm ────────────────────────────────────────────────────
+// Deliberately heavier than a routine confirm: this flips the real payment
+// status the organizer relies on for a police charity event, so it gets its
+// own callout (left-border + tint keyed to the resulting state) instead of
+// an inline row, and buttons that name the actual action rather than a bare
+// "Confirmer".
+.payment-row {
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.payment-confirm-callout {
+  padding: 0.9rem 1rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  border-left: 2px solid transparent;
+  animation: fadeIn 0.15s ease;
+
+  &--to-paid {
+    background: rgba(34, 197, 94, 0.06);
+    border-left-color: #4ade80;
+  }
+
+  &--to-unpaid {
+    background: rgba(255, 107, 107, 0.06);
+    border-left-color: #ff6b6b;
+  }
+}
+
+.payment-confirm-text {
+  font-size: 0.85rem;
+  color: rgba(255, 255, 255, 0.75);
+  line-height: 1.5;
+  margin: 0 0 0.8rem;
+
+  strong {
+    color: #ffffff;
+  }
+}
+
+.payment-confirm-yes,
+.payment-confirm-no {
+  padding: 0.3rem 0.7rem;
+  border-radius: 0.25em;
+  font-family: $font-body;
+  font-size: 0.78rem;
+  cursor: pointer;
+  white-space: nowrap;
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  &:focus-visible {
+    outline: 2px solid $main-color;
+    outline-offset: 2px;
+  }
+}
+
+.payment-confirm-yes {
+  background: $main-color;
+  border: none;
+  color: $text-color;
+  font-weight: 600;
+
+  &:hover:not(:disabled) {
+    filter: brightness(1.15);
+  }
+}
+
+.payment-confirm-no {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: rgba(255, 255, 255, 0.5);
+
+  &:hover:not(:disabled) {
+    border-color: rgba(255, 255, 255, 0.3);
+    color: rgba(255, 255, 255, 0.8);
+  }
+}
+
+.payment-error {
+  font-size: 0.8rem;
+  color: #ff6b6b;
+  padding: 0 1rem 0.8rem;
+  margin-top: -0.5rem;
+}
+
+// ── Backdrop ──────────────────────────────────────────────────────────────────
+// Starts below the top bar (not inset: 0) so the panel and its scrim never sit
+// on top of the global nav — the Sign-out control stays reachable and unambiguous
+// even while the panel is open, instead of a fixed-position panel overlapping it.
+.backdrop {
+  position: fixed;
+  top: var(--top-bar-height, #{$top-bar-height});
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 10;
+  animation: fadeIn 0.2s ease;
+}
+
+// ── Slide-in panel ────────────────────────────────────────────────────────────
+// Starts below the top bar rather than at top: 0 — a fixed panel spanning the
+// full viewport height visually covered the top bar's Sign-out control, and a
+// fast click meant for Sign-out could land on the panel's Delete button instead.
+.detail-panel {
+  position: fixed;
+  top: var(--top-bar-height, #{$top-bar-height});
+  right: 0;
+  height: calc(100vh - var(--top-bar-height, #{$top-bar-height}));
+  width: 480px;
+  max-width: 95vw;
+  background: #141414;
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  transform: translateX(100%);
+  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  overflow: hidden;
+
+  &.open {
+    transform: translateX(0);
+  }
+}
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1.5rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  flex-shrink: 0;
+
+  h2 {
+    font-family: $font-title;
+    font-size: 1.3rem;
+    letter-spacing: -0.01em;
+    margin: 0;
+    color: #ffffff;
+    flex: 1;
+  }
+}
+
+.close-btn {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.5);
+  width: 32px;
+  height: 32px;
+  border-radius: 0.25em;
+  cursor: pointer;
+  font-size: 0.8rem;
+  flex-shrink: 0;
+  transition:
+    background 0.15s,
+    color 0.15s;
+
+  &:hover {
+    background: rgba(255, 237, 0, 0.15);
+    color: $main-color;
+    border-color: rgba(255, 237, 0, 0.4);
+  }
+
+  &:focus-visible {
+    outline: 2px solid $main-color;
+    outline-offset: 2px;
+  }
+}
+
+.delete-btn {
+  background: transparent;
+  border: 1px solid rgba(220, 38, 38, 0.3);
+  color: #f87171;
+  padding: 0.35rem 0.8rem;
+  border-radius: 0.25em;
+  font-family: $font-body;
+  font-size: 0.78rem;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+
+  &:hover {
+    background: rgba(220, 38, 38, 0.15);
+    border-color: rgba(220, 38, 38, 0.6);
+  }
+
+  &:focus-visible {
+    outline: 2px solid #f87171;
+    outline-offset: 2px;
+  }
+}
+
+// ── Panel content ─────────────────────────────────────────────────────────────
+.panel-content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 1.5rem;
+
+  &::-webkit-scrollbar {
+    width: 4px;
+  }
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  &::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 2px;
+  }
+}
+
+.info-section {
+  margin-bottom: 2rem;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.info-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.8rem 1rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+
+  &:last-child {
+    border-bottom: none;
+  }
+}
+
+.info-label {
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.35);
+}
+
+.info-value {
+  font-size: 0.9rem;
+  color: rgba(255, 255, 255, 0.8);
+  font-weight: 500;
+}
+
+.section-title {
+  font-family: $font-title;
+  font-size: 0.9rem;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.35);
+  text-transform: uppercase;
+  margin: 0 0 1rem;
+}
+
+.player-card {
+  padding: 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 2px;
+  margin-bottom: 0.6rem;
+  transition: border-color 0.15s;
+
+  &:hover {
+    border-color: rgba(255, 255, 255, 0.12);
+  }
+}
+
+.player-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.4rem;
+}
+
+.player-name {
+  font-weight: 500;
+  font-size: 0.95rem;
+  color: #ffffff;
+}
+
+.player-meta {
+  display: flex;
+  gap: 1.5rem;
+  font-size: 0.8rem;
+  color: rgba(255, 255, 255, 0.4);
+  margin-bottom: 0.6rem;
+}
+
+.player-tags {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.tag {
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 0.15rem 0.5rem;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+
+  &.outfit {
+    background: rgba(255, 237, 0, 0.08);
+    color: rgba(255, 237, 0, 0.8);
+    border-color: rgba(255, 237, 0, 0.25);
+  }
+}
+
+.panel-loading {
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.panel-error {
+  color: #ff6b6b;
+  font-size: 0.9rem;
+  padding: 1rem;
+}

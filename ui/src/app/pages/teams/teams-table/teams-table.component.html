@@ -1,0 +1,51 @@
+<div class="table-wrapper">
+    <table class="teams-table">
+        <thead>
+            <tr>
+                <th class="sortable" tabindex="0" role="columnheader"
+                    [attr.aria-sort]="getAriaSort('name')" (click)="sort('name')"
+                    (keydown)="onSortKeydown($event, 'name')">
+                    Équipe <span class="sort-icon">{{ getSortIcon('name') }}</span>
+                </th>
+                <th class="sortable" tabindex="0" role="columnheader"
+                    [attr.aria-sort]="getAriaSort('category')" (click)="sort('category')"
+                    (keydown)="onSortKeydown($event, 'category')">
+                    Catégorie <span class="sort-icon">{{ getSortIcon('category') }}</span>
+                </th>
+                <th class="sortable" tabindex="0" role="columnheader"
+                    [attr.aria-sort]="getAriaSort('version')" (click)="sort('version')"
+                    (keydown)="onSortKeydown($event, 'version')">
+                    Version <span class="sort-icon">{{ getSortIcon('version') }}</span>
+                </th>
+                <th class="sortable" tabindex="0" role="columnheader"
+                    [attr.aria-sort]="getAriaSort('administration')" (click)="sort('administration')"
+                    (keydown)="onSortKeydown($event, 'administration')">
+                    Administration <span class="sort-icon">{{ getSortIcon('administration') }}</span>
+                </th>
+                <th>Paiement</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr *ngFor="let team of sortedTeams; let i = index" (click)="teamSelected.emit(team.id)"
+                (keydown.enter)="teamSelected.emit(team.id)" tabindex="0" role="button"
+                [attr.aria-label]="'Voir l\'équipe ' + team.name"
+                [class.active]="selectedTeamId === team.id">
+                <td class="name-cell">
+                    <span class="team-index">{{ (i + 1).toString().padStart(2, '0') }}</span>
+                    <span class="team-name">{{ team.name }}</span>
+                </td>
+                <td>
+                    <span class="category-badge" [ngClass]="team.category">
+                        {{ getCategoryLabel(team.category) }}
+                    </span>
+                </td>
+                <td class="team-meta">{{ team.version === 'short' ? 'Court' : 'Long' }}</td>
+                <td class="team-meta">{{ getAdminLabel(team.administration) }}</td>
+                <td>
+                    <span class="team-badge paid" *ngIf="team.isPaid">Payé</span>
+                    <span class="team-badge unpaid" *ngIf="!team.isPaid">Non payé</span>
+                </td>
+            </tr>
+        </tbody>
+    </table>
+</div>
