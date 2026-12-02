@@ -1,35 +1,12 @@
 import { AfterViewInit, Component, ElementRef, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { AuthService } from '../../services/auth/auth.service';
-import { environment } from '../../core/runtime-env';
+import { TeamService } from '../../services/team.service';
 import { CATEGORY_LABELS } from '../../models/category';
 import { BULK_SEND_STATUS } from '../../models/bulk-send-status';
-
-interface Player {
-  id: number;
-  firstName: string;
-  lastName: string;
-  email: string;
-  phoneNumber: string;
-  category: string;
-  outfit: string;
-  volunteer: boolean;
-  acceptMails: boolean;
-}
-
-interface Team {
-  id: number;
-  name: string;
-  version: string;
-  administration: string;
-  category: string; // ← added
-  isPaid: boolean;
-  hasAccount: boolean;
-  accountVerified: boolean;
-  players: Player[];
-}
+import { BulkAccountResult } from '../../models/bulk-account-result';
+import { TeamDto as Team } from '../../models/team-dto';
 
 @Component({
   selector: 'app-teams',
@@ -74,11 +51,11 @@ export class TeamsComponent implements OnInit, AfterViewInit, OnDestroy {
   // Bulk account creation state
   isSendingBulk = false;
   showBulkConfirm = false;
-  bulkResults: { teamId: number; teamName: string; status: string; error?: string }[] | null = null;
+  bulkResults: BulkAccountResult[] | null = null;
   bulkError = '';
 
   constructor(
-    private http: HttpClient,
+    private teamService: TeamService,
     public authService: AuthService,
     private route: ActivatedRoute,
     private router: Router,
@@ -107,7 +84,7 @@ export class TeamsComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngOnInit(): void {
-    this.http.get<Team[]>(`${environment.apiUrl}/api/Teams/teams`).subscribe({
+    this.teamService.getAll().subscribe({
       next: (data) => {
         this.teams = data;
         this.applySort();
@@ -154,7 +131,7 @@ export class TeamsComponent implements OnInit, AfterViewInit, OnDestroy {
     this.pendingPaymentConfirm = false;
     this.paymentError = '';
 
-    this.http.get<Team>(`${environment.apiUrl}/api/Teams/${teamId}`).subscribe({
+    this.teamService.getById(teamId).subscribe({
       next: (data) => {
         this.selectedTeam = data;
         this.isPanelLoading = false;
@@ -190,7 +167,7 @@ export class TeamsComponent implements OnInit, AfterViewInit, OnDestroy {
     this.isDeleting = true;
     this.deleteError = '';
 
-    this.http.delete(`${environment.apiUrl}/api/Teams/${this.selectedTeam.id}`).subscribe({
+    this.teamService.deleteTeam(this.selectedTeam.id).subscribe({
       next: () => {
         this.teams = this.teams.filter(t => t.id !== this.selectedTeam!.id);
         this.applySort();
@@ -272,9 +249,7 @@ export class TeamsComponent implements OnInit, AfterViewInit, OnDestroy {
     this.paymentError = '';
     const newValue = !team.isPaid;
 
-    this.http.patch(`${environment.apiUrl}/api/Teams/${team.id}/payment`, {
-      isPaid: newValue
-    }).subscribe({
+    this.teamService.setPaymentStatus(team.id, newValue).subscribe({
       next: () => {
         team.isPaid = newValue;
         if (this.selectedTeam?.id === team.id)
@@ -294,7 +269,7 @@ export class TeamsComponent implements OnInit, AfterViewInit, OnDestroy {
     this.createAccountMessage = '';
     this.createAccountError = '';
 
-    this.http.post(`${environment.apiUrl}/api/Teams/${team.id}/create-account`, {}).subscribe({
+    this.teamService.createAccount(team.id).subscribe({
       next: () => {
         this.isCreatingAccount = false;
         this.createAccountMessage = "Email d'activation envoyé.";
@@ -328,9 +303,7 @@ export class TeamsComponent implements OnInit, AfterViewInit, OnDestroy {
     this.isSendingBulk = true;
     this.bulkError = '';
 
-    this.http.post<{ teamId: number; teamName: string; status: string; error?: string }[]>(
-      `${environment.apiUrl}/api/Teams/create-account-bulk`, {}
-    ).subscribe({
+    this.teamService.createAccountsBulk().subscribe({
       next: (results) => {
         this.isSendingBulk = false;
         this.showBulkConfirm = false;
@@ -357,7 +330,7 @@ export class TeamsComponent implements OnInit, AfterViewInit, OnDestroy {
     return this.bulkResults?.filter(r => r.status === BULK_SEND_STATUS.failed).length ?? 0;
   }
 
-  failedResults(): { teamId: number; teamName: string; status: string; error?: string }[] {
+  failedResults(): BulkAccountResult[] {
     return this.bulkResults?.filter(r => r.status === BULK_SEND_STATUS.failed) ?? [];
   }
 }

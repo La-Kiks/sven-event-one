@@ -1,17 +1,10 @@
 import { Component } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { HttpClient } from '@angular/common/http';
+import { AnnouncementService } from '../../services/announcement.service';
+import { AnnouncementSendResult } from '../../models/announcement-send-result';
 import { RouterModule } from '@angular/router';
 import { AuthService } from '../../services/auth/auth.service';
-import { environment } from '../../core/runtime-env';
-
-interface AnnouncementSendResult {
-  total: number;
-  sent: number;
-  failed: number;
-  failures: { email: string; error: string }[];
-}
 
 @Component({
   selector: 'app-announcement',
@@ -41,9 +34,7 @@ export class AnnouncementComponent {
   sendError = '';
   result: AnnouncementSendResult | null = null;
 
-  private readonly baseUrl = `${environment.apiUrl}/api/announcements`;
-
-  constructor(private http: HttpClient, public authService: AuthService) {
+  constructor(private announcementService: AnnouncementService, public authService: AuthService) {
     this.currentUser = this.authService.getCurrentUser();
   }
 
@@ -58,7 +49,7 @@ export class AnnouncementComponent {
     this.testError = '';
 
     const toEmail = this.testEmail.trim();
-    this.http.post(`${this.baseUrl}/test`, { subject: this.subject, message: this.message, toEmail }).subscribe({
+    this.announcementService.sendTest(this.subject, this.message, toEmail).subscribe({
       next: () => {
         this.isSendingTest = false;
         this.testSuccess = `Test envoyé à ${toEmail}.`;
@@ -78,7 +69,7 @@ export class AnnouncementComponent {
     this.sendError = '';
     this.result = null;
 
-    this.http.get<{ count: number }>(`${this.baseUrl}/recipients`).subscribe({
+    this.announcementService.getRecipientCount().subscribe({
       next: (res) => {
         this.isLoadingCount = false;
         if (res.count === 0) {
@@ -103,7 +94,7 @@ export class AnnouncementComponent {
     this.isSending = true;
     this.sendError = '';
 
-    this.http.post<AnnouncementSendResult>(`${this.baseUrl}/send`, { subject: this.subject, message: this.message }).subscribe({
+    this.announcementService.sendToAll(this.subject, this.message).subscribe({
       next: (res) => {
         this.isSending = false;
         this.showConfirm = false;
