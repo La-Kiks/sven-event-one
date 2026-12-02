@@ -15,6 +15,8 @@ export interface AnnouncementProgress {
     subject: string;
     message: string;
     batchSize: number;
+    // Participant 1 of a pending account gets the announcement and their activation link in one email.
+    includeActivationLink: boolean;
     status: AnnouncementStatus;
     startedAt: string;
     lastBatchAt: string | null;
@@ -32,4 +34,6 @@ export interface AnnouncementPreview {
     teams: number;
     addresses: number;
     batches: number;
+    // Teams whose account is pending (none yet, or not activated).
+    pendingAccounts: number;
 }

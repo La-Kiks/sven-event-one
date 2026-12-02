@@ -21,13 +21,14 @@ export class AnnouncementService {
         return this.http.get<AnnouncementPreview>(`${this.apiUrl}/preview`, { params: { batchSize } });
     }
 
-    sendTest(subject: string, message: string, toEmail: string): Observable<unknown> {
-        return this.http.post(`${this.apiUrl}/test`, { subject, message, toEmail });
+    // With the activation link, the test shows a sample activation block.
+    sendTest(subject: string, message: string, toEmail: string, includeActivationLink: boolean): Observable<unknown> {
+        return this.http.post(`${this.apiUrl}/test`, { subject, message, toEmail, includeActivationLink });
     }
 
     // Saves the announcement and sends its first batch at once.
-    start(subject: string, message: string, batchSize: number): Observable<AnnouncementProgress> {
-        return this.http.post<AnnouncementProgress>(`${this.apiUrl}/start`, { subject, message, batchSize });
+    start(subject: string, message: string, batchSize: number, includeActivationLink: boolean): Observable<AnnouncementProgress> {
+        return this.http.post<AnnouncementProgress>(`${this.apiUrl}/start`, { subject, message, batchSize, includeActivationLink });
     }
 
     pause(id: number): Observable<AnnouncementProgress> {

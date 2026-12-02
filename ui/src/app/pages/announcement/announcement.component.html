@@ -53,6 +53,10 @@
                         <dt>Taille des lots</dt>
                         <dd><strong>{{ current.batchSize }}</strong> équipe(s)</dd>
                     </div>
+                    <div class="stat">
+                        <dt>Lien d'activation</dt>
+                        <dd><strong>{{ current.includeActivationLink ? 'Inclus' : 'Non inclus' }}</strong></dd>
+                    </div>
                 </dl>
 
                 <div class="progress-bar" role="progressbar" aria-label="Équipes atteintes"
@@ -149,6 +153,10 @@
                         <dt>Équipes atteintes</dt>
                         <dd><strong>{{ last.teamsReached }}</strong> sur {{ last.teamsTotal }}</dd>
                     </div>
+                    <div class="stat">
+                        <dt>Lien d'activation</dt>
+                        <dd><strong>{{ last.includeActivationLink ? 'Inclus' : 'Non inclus' }}</strong></dd>
+                    </div>
                 </dl>
 
                 <p class="meta">
@@ -188,6 +196,19 @@
                         {{ message.length }} / {{ maxMessageLength }}
                     </span>
                 </label>
+
+                <div class="field">
+                    <label class="checkbox-row">
+                        <input type="checkbox" [(ngModel)]="includeActivationLink" [disabled]="isStarting"
+                            aria-describedby="activation-link-hint" />
+                        <span>Inclure le lien d'activation pour les comptes en attente</span>
+                    </label>
+                    <span class="field__hint" id="activation-link-hint">
+                        Le participant 1 d'une équipe dont le compte n'est pas encore activé reçoit l'annonce suivie
+                        de son lien d'activation, dans un seul email. Ce nouveau lien remplace celui qu'il avait
+                        reçu avant.
+                    </span>
+                </div>
             </section>
 
             <section class="panel">
@@ -200,6 +221,10 @@
                         {{ isSendingTest ? 'Envoi...' : 'Envoyer un test' }}
                     </button>
                 </div>
+                <p class="field__hint test-hint" *ngIf="includeActivationLink">
+                    Le test contient un exemple du bloc d'activation : son lien ouvre la page d'activation sans
+                    activer aucun compte.
+                </p>
                 <p class="feedback feedback--ok" role="status" *ngIf="testSuccess">{{ testSuccess }}</p>
                 <p class="feedback feedback--error" role="alert" *ngIf="testError">{{ testError }}</p>
             </section>
@@ -223,6 +248,11 @@
                     <strong>{{ preview.teams }}</strong> équipe(s), <strong>{{ preview.addresses }}</strong> adresse(s)
                     distincte(s), <strong>{{ preview.batches }}</strong> lot(s), soit
                     <strong>{{ preview.batches }}</strong> jour(s) d'envoi.
+                    <ng-container *ngIf="includeActivationLink">
+                        <strong>{{ preview.pendingAccounts }}</strong> équipe(s) ont un compte en attente : leur
+                        participant 1 recevra son lien d'activation avec l'annonce.
+                    </ng-container>
+                    <ng-container *ngIf="!includeActivationLink">Sans lien d'activation.</ng-container>
                 </p>
                 <p class="feedback feedback--error" role="alert" *ngIf="previewError">{{ previewError }}</p>
 
@@ -237,8 +267,16 @@
                         <strong>{{ confirmPreview.teams }}</strong> équipe(s) et
                         <strong>{{ confirmPreview.addresses }}</strong> adresse(s) vont recevoir cette annonce en
                         <strong>{{ confirmPreview.batches }}</strong> lot(s) de {{ batchSize }} équipe(s), soit
-                        <strong>{{ confirmPreview.batches }}</strong> jour(s). Le premier lot part maintenant et le
-                        texte ne pourra plus être modifié. Continuer ?
+                        <strong>{{ confirmPreview.batches }}</strong> jour(s).
+                        <ng-container *ngIf="includeActivationLink">
+                            Le lien d'activation est <strong>inclus</strong> : le participant 1 des
+                            <strong>{{ confirmPreview.pendingAccounts }}</strong> équipe(s) au compte en attente le
+                            recevra avec l'annonce.
+                        </ng-container>
+                        <ng-container *ngIf="!includeActivationLink">
+                            Le lien d'activation n'est <strong>pas inclus</strong>.
+                        </ng-container>
+                        Le premier lot part maintenant et le texte ne pourra plus être modifié. Continuer ?
                     </p>
                     <div class="confirm-error" role="alert" *ngIf="startError">{{ startError }}</div>
                     <div class="confirm-actions">
