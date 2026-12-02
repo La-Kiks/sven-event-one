@@ -122,10 +122,10 @@ export class TeamsComponent implements OnInit, AfterViewInit, OnDestroy {
     this.closePanel();
   }
 
-  // Only the panel's own copy is updated, as before the split: the table row and
-  // the "Payées" count keep the old value until the page is reloaded.
   onPaymentChanged(change: { teamId: number; isPaid: boolean }): void {
     if (this.selectedTeam?.id === change.teamId) this.selectedTeam.isPaid = change.isPaid;
+    // A new list makes the table re-sort; the "Payées" count follows.
+    this.teams = this.teams.map(t => t.id === change.teamId ? { ...t, isPaid: change.isPaid } : t);
   }
 
   onAccountCreated(teamId: number): void {
