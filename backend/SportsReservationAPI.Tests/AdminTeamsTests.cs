@@ -2,6 +2,10 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using SportsReservationAPI.Models;
+using SportsReservationAPI.Models.User;
+using SportsReservationAPI.Services;
 using Xunit;
 
 namespace SportsReservationAPI.Tests;
@@ -212,6 +216,63 @@ public class AdminTeamsTests
         var user2 = await context.Users.FirstAsync(u => u.Username == pending2Email);
         Assert.False(string.IsNullOrEmpty(user1.VerificationToken));
         Assert.False(string.IsNullOrEmpty(user2.VerificationToken));
+    }
+
+    [Fact]
+    public async Task PreparePendingAccount_CreatesMissingAccountThenReissuesItsToken()
+    {
+        var participant1Email = ApiTestFixture.UniqueEmail("prepare1");
+        var createResponse = await _fixture.Client.PostAsJsonAsync("/api/teams/create-team", new
+        {
+            teamDto = new { teamName = "PreparePendingTeam", version = "short", administration = "none" },
+            playerDtos = new[]
+            {
+                new { firstName = "Alice", lastName = "Test", email = participant1Email, phoneNumber = "+33612345678", category = "woman", outfit = "no", volunteer = false, acceptMails = true },
+                new { firstName = "Bob", lastName = "Test", email = ApiTestFixture.UniqueEmail("prepare2"), phoneNumber = "+33612345679", category = "man", outfit = "no", volunteer = false, acceptMails = true }
+            }
+        });
+        var created = await createResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var teamId = created.GetProperty("teamId").GetInt32();
+
+        // Registration creates a pending account; remove it to reach the "no account" case
+        // (pre-existing data the API can no longer produce).
+        using (var context = _fixture.CreateDbContext())
+        {
+            context.Users.Remove(await context.Users.FirstAsync(u => u.TeamId == teamId));
+            await context.SaveChangesAsync();
+        }
+
+        var first = await PreparePendingAccountAsync(teamId);
+
+        Assert.Equal(participant1Email, first.Email);
+        Assert.Equal("Alice", first.FirstName);
+        Assert.EndsWith($"/activer-compte?token={first.Account.VerificationToken}", first.ActivationUrl);
+
+        var second = await PreparePendingAccountAsync(teamId);
+
+        Assert.Equal(first.Account.Id, second.Account.Id);
+        Assert.NotEqual(first.Account.VerificationToken, second.Account.VerificationToken);
+
+        using var checkContext = _fixture.CreateDbContext();
+        var account = await checkContext.Users.SingleAsync(u => u.TeamId == teamId);
+        Assert.Equal(participant1Email, account.Username);
+        Assert.False(account.EmailVerified);
+        Assert.Equal(second.Account.VerificationToken, account.VerificationToken);
+    }
+
+    private async Task<PendingAccountActivation> PreparePendingAccountAsync(int teamId)
+    {
+        using var scope = _fixture.Factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReservationContext>();
+        var userService = scope.ServiceProvider.GetRequiredService<UserService>();
+        var team = await context.Teams
+            .Include(t => t.Players)
+            .Include(t => t.Account)
+            .SingleAsync(t => t.Id == teamId);
+
+        var activation = await userService.PreparePendingAccountAsync(team);
+        await context.SaveChangesAsync();
+        return activation;
     }
 
     [Fact]

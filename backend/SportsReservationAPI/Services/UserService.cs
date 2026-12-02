@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using SportsReservationAPI.Exceptions;
 using SportsReservationAPI.Models;
+using SportsReservationAPI.Models.Team;
 using SportsReservationAPI.Models.User;
 
 namespace SportsReservationAPI.Services
@@ -63,34 +64,22 @@ namespace SportsReservationAPI.Services
         {
             var team = await _context.Teams
                 .Include(t => t.Players)
+                .Include(t => t.Account)
                 .FirstOrDefaultAsync(t => t.Id == teamId);
 
             if (team == null || team.Players.Count == 0)
                 throw new ValidationException("Équipe introuvable ou sans participant.");
 
-            var participant1 = team.Participant1()!;
-
-            var user = await _context.Users.FirstOrDefaultAsync(u => u.TeamId == teamId);
-
-            if (user != null && user.EmailVerified)
+            if (team.Account != null && team.Account.EmailVerified)
                 throw new AccountAlreadyActivatedException("Ce compte est déjà activé.");
 
-            if (user == null)
-            {
-                user = await BuildPendingAccountAsync(participant1.Email);
-                user.TeamId = teamId;
-                _context.Users.Add(user);
-            }
-            else
-            {
-                IssueVerificationToken(user);
-            }
+            var activation = await PreparePendingAccountAsync(team);
 
             await _context.SaveChangesAsync();
 
-            await _mailService.SendActivationEmailAsync(user.Username, participant1.FirstName, BuildActivationUrl(user.VerificationToken!));
+            await _mailService.SendActivationEmailAsync(activation.Email, activation.FirstName, activation.ActivationUrl);
 
-            return user;
+            return activation.Account;
         }
 
         // Admin-triggered bulk backfill: prepares an account for every team missing a
@@ -113,29 +102,10 @@ namespace SportsReservationAPI.Services
             {
                 var result = new BulkAccountResult { TeamId = team.Id, TeamName = team.Name };
 
-                if (team.Players.Count == 0)
-                {
-                    result.Status = BulkSendStatus.Failed;
-                    result.Error = "Équipe sans participant.";
-                    results.Add(result);
-                    continue;
-                }
-
-                var participant1 = team.Participant1()!;
-                var user = team.Account;
-
+                PendingAccountActivation activation;
                 try
                 {
-                    if (user == null)
-                    {
-                        user = await BuildPendingAccountAsync(participant1.Email);
-                        user.TeamId = team.Id;
-                        _context.Users.Add(user);
-                    }
-                    else
-                    {
-                        IssueVerificationToken(user);
-                    }
+                    activation = await PreparePendingAccountAsync(team);
                 }
                 catch (ValidationException ex)
                 {
@@ -146,7 +116,7 @@ namespace SportsReservationAPI.Services
                 }
 
                 results.Add(result);
-                toSend.Add((result, user.Username, participant1.FirstName, BuildActivationUrl(user.VerificationToken!)));
+                toSend.Add((result, activation.Email, activation.FirstName, activation.ActivationUrl));
             }
 
             await _context.SaveChangesAsync();
@@ -159,6 +129,34 @@ namespace SportsReservationAPI.Services
             });
 
             return results;
+        }
+
+        // Prepares one team's pending account for an activation email: creates the account
+        // when the team has none, otherwise issues a fresh verification token. The team must
+        // be loaded with Players and Account, and must not have a verified account. Sends no
+        // email and does not save: the caller calls SaveChangesAsync (once, for a batch).
+        // Throws ValidationException when the team has no participant or participant 1's
+        // email already belongs to another account.
+        public async Task<PendingAccountActivation> PreparePendingAccountAsync(Team team)
+        {
+            if (team.Players.Count == 0)
+                throw new ValidationException("Équipe sans participant.");
+
+            var participant1 = team.Participant1()!;
+            var user = team.Account;
+
+            if (user == null)
+            {
+                user = await BuildPendingAccountAsync(participant1.Email);
+                user.TeamId = team.Id;
+                _context.Users.Add(user);
+            }
+            else
+            {
+                IssueVerificationToken(user);
+            }
+
+            return new PendingAccountActivation(user, user.Username, participant1.FirstName, BuildActivationUrl(user.VerificationToken!));
         }
 
         public string BuildActivationUrl(string token)
