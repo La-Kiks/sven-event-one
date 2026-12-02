@@ -33,7 +33,7 @@
   padding: 2.5rem;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 0.5em;
+  border-radius: 2px;
   backdrop-filter: blur(10px);
   box-sizing: border-box;
 }
@@ -98,7 +98,7 @@
     height: 18px;
     background: #ff6b6b;
     color: $text-color;
-    border-radius: 50%;
+    border-radius: 2px;
     font-size: 0.7rem;
     font-weight: 700;
     flex-shrink: 0;
@@ -176,9 +176,7 @@
   font-weight: 600;
   font-size: 1.05rem;
   cursor: pointer;
-  transition:
-    filter 0.2s,
-    transform 0.1s;
+  transition: filter 0.2s;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -186,10 +184,6 @@
 
   &:hover:not(:disabled) {
     filter: brightness(1.15);
-  }
-
-  &:active:not(:disabled) {
-    transform: scale(0.99);
   }
 
   &:focus-visible {
