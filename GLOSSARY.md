@@ -1,29 +1,29 @@
 # Sven Event One
 
-Registration and team management for a two-person team sports event aimed at uniformed services. Teams register online, pay on an external ticketing site, and each team gets one account to manage its registration; organisers administer teams and email players.
+Registration and team management for a two-person team sports event aimed at uniformed services. Teams register online, pay on an external ticketing site, and each team gets one account to manage its registration; organisers administer teams and email participants.
 
 ## Language
 
 ### Registration
 
 **Team**:
-A registration for the event: a name, a version, an administration and exactly two players. Its category is derived from its players.
+A registration for the event: a name, a version, an administration and exactly two participants. Its category is derived from its participants.
 _Avoid_: Reservation, entry
 
-**Player**:
-One of the two people registered in a team, with their contact details, category and mail opt-in.
-_Avoid_: Member, competitor
+**Participant**:
+One of the two people registered in a team, with their contact details, category and mail opt-in. The client's word, used in the UI; the code calls the entity `Player`.
+_Avoid_: Player (outside the code), member, competitor
 
 **Participant 1**:
-The team's first-registered player (the earliest-created player record). Their email is the team's login, so it cannot be changed from the team page once the account exists.
-_Avoid_: Captain, team leader, "first player in the list"
+The team's first-registered participant (the earliest-created player record). Their email is the team's login, so it cannot be changed from the team page once the account exists.
+_Avoid_: Captain, team leader, "first participant in the list"
 
 **Category**:
-For a player, `man`, `woman` or `mixt` (see flagged ambiguities). For a team, derived from its two players: their shared category if they match, otherwise `mixt`.
+For a participant, `man`, `woman` or `mixt`: the category they choose to compete in, so a single participant may choose « Mixte ». For a team, derived from its two participants: their shared category if they match, otherwise `mixt`.
 _Avoid_: Gender, division
 
 **Version**:
-The race format a team signs up for: `short` ("Courte") or `long` ("Longue").
+The race format a team signs up for: `short` ("Courte") or `long` ("Longue"). The short version has lighter targets at each stage (less running, less weight); the exact targets are set on the day of the event.
 _Avoid_: Format, distance, course
 
 **Administration**:
@@ -77,22 +77,19 @@ _Avoid_: Mass invite, backfill
 ### Mailing
 
 **Announcement**:
-A message an admin composes and emails to every distinct player email address, for news about the current event (such as a new date). Every announcement carries an unsubscribe link.
+A message an admin composes and emails to every distinct participant email address, for news about the current event (such as a new date). Every announcement carries an unsubscribe link.
 _Avoid_: Newsletter, broadcast, campaign
 
 **Mail opt-in**:
-A player's consent to receive emails about future editions of the event, given at registration. Participant 1 can change their own from the team page; any player can withdraw it with an unsubscribe link.
+A participant's consent to receive emails about future editions of the event, given at registration. Participant 1 can change their own from the team page; any participant can withdraw it with an unsubscribe link.
 _Avoid_: Newsletter subscription, marketing consent
 
 **Unsubscribe link**:
-A signed link, specific to one email address, that withdraws the mail opt-in of every player using that address after the player confirms on the page it opens.
+A signed link, specific to one email address, that withdraws the mail opt-in of every participant using that address after the participant confirms on the page it opens.
 _Avoid_: Opt-out link
 
 ## Flagged ambiguities
 
 - **Activation link vs password reset**: both use the same verification token and the same page, so the "activation link" also serves resets. A password reset requested for a pending account works as a new activation link.
-- **Announcements ignore the mail opt-in (by design)**: they are service messages about the current registration and go to every player; the unsubscribe link they carry only withdraws consent for future editions, as the unsubscribe page and privacy policy say. Decided in `docs/superpowers/specs/2026-11-25-unsubscribe-design.md`. Listed here because the link's placement can surprise a reader.
+- **Announcements ignore the mail opt-in (by design)**: they are service messages about the current registration and go to every participant; the unsubscribe link they carry only withdraws consent for future editions, as the unsubscribe page and privacy policy say. Decided in `docs/superpowers/specs/2026-11-25-unsubscribe-design.md`. Listed here because the link's placement can surprise a reader.
 - **Mail opt-in has no consumer in the app**: nothing in the app sends future-edition emails yet; the opt-in is only stored and shown.
-- **Player category `mixt`**: the registration form and team page offer "Mixte" for a single player and the API accepts it; what a mixed category means for one person is undefined. Teams derive `mixt` from two different player categories.
-- **Version**: the code only knows `short`/`long` ("Courte"/"Longue"); what each format means (distance, duration) is not written down anywhere in the repo.
-- **"Participant" vs "player" vs "user"**: the code calls the entity `Player` and the team account's role `User`, while UI copy and comments say "participant". This glossary uses **player** for the person and **account** for the login; "participant" survives only in **participant 1**.
