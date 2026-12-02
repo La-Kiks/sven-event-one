@@ -47,6 +47,8 @@ public class TeamRegistrationTests
         });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Une équipe doit compter exactement deux participants.", body.GetProperty("error").GetString());
     }
 
     [Fact]
@@ -126,7 +128,7 @@ public class TeamRegistrationTests
 
             Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
             var body = await response.Content.ReadFromJsonAsync<JsonElement>();
-            Assert.Equal($"Registration is closed. The maximum of {maxTeams} teams has been reached.", body.GetProperty("error").GetString());
+            Assert.Equal($"Les inscriptions sont closes : le nombre maximum de {maxTeams} équipes a été atteint.", body.GetProperty("error").GetString());
 
             var afterRefusal = await _fixture.Client.GetFromJsonAsync<JsonElement>("/api/teams/count");
             Assert.Equal(atCap.GetProperty("current").GetInt32(), afterRefusal.GetProperty("current").GetInt32());

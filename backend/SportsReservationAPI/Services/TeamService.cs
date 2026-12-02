@@ -32,7 +32,7 @@ namespace SportsReservationAPI.Services
     List<CreatePlayerDto> playerDtos)
         {
             if (playerDtos.Count != 2)
-                throw new ValidationException("Exactly two players are required to create a team.");
+                throw new ValidationException("Une équipe doit compter exactement deux participants.");
 
             var category = DetermineTeamCategory(playerDtos[0].Category, playerDtos[1].Category);
 
@@ -151,7 +151,7 @@ namespace SportsReservationAPI.Services
         public async Task<bool> UpdateMyTeamAsync(int teamId, CreateTeamDto teamDto, List<UpdatePlayerDto> playerDtos)
         {
             if (playerDtos.Count != 2)
-                throw new ValidationException("Exactly two players are required.");
+                throw new ValidationException("Une équipe doit compter exactement deux participants.");
 
             var team = await _context.Teams
                 .Include(t => t.Players)
@@ -165,7 +165,7 @@ namespace SportsReservationAPI.Services
             var submittedIds = playerDtos.Select(p => p.Id).ToHashSet();
             var existingIds = team.Players.Select(p => p.Id).ToHashSet();
             if (submittedIds.Count != playerDtos.Count || !submittedIds.SetEquals(existingIds))
-                throw new ValidationException("Player ids must exactly match this team's existing players.");
+                throw new ValidationException("Les participants envoyés ne correspondent pas à ceux de votre équipe.");
 
             // Participant 1 is always the earliest-created player row (see CLAUDE.md) —
             // their email is the team's login (User.Username). Self-service can't change

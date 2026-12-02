@@ -37,7 +37,7 @@ namespace SportsReservationAPI.Controllers
             // Hard limit — blocks direct API calls too
             var count = await _teamService.GetTeamCountAsync();
             if (count >= MaxTeams)
-                return Conflict(new { Error = $"Registration is closed. The maximum of {MaxTeams} teams has been reached." });
+                return Conflict(new { error = $"Les inscriptions sont closes : le nombre maximum de {MaxTeams} équipes a été atteint." });
 
             try
             {
@@ -51,11 +51,11 @@ namespace SportsReservationAPI.Controllers
             }
             catch (ValidationException ex)
             {
-                return BadRequest(new { Error = ex.Message });
+                return BadRequest(new { error = ex.Message });
             }
             catch (Exception)
             {
-                return StatusCode(StatusCodes.Status500InternalServerError, new { Error = "An unexpected error occurred." });
+                return StatusCode(StatusCodes.Status500InternalServerError, new { error = "Une erreur inattendue est survenue. Veuillez réessayer." });
             }
         }
 
@@ -103,13 +103,13 @@ namespace SportsReservationAPI.Controllers
             {
                 var deleted = await _teamService.DeleteTeamAsync(teamId);
                 if (!deleted)
-                    return NotFound(new { Error = $"Team {teamId} not found." });
+                    return NotFound(new { error = $"Équipe {teamId} introuvable." });
 
                 return NoContent(); // 204
             }
             catch (DbUpdateException)
             {
-                return StatusCode(StatusCodes.Status500InternalServerError, new { Error = "Could not delete this team." });
+                return StatusCode(StatusCodes.Status500InternalServerError, new { error = "Impossible de supprimer cette équipe." });
             }
         }
 
@@ -120,7 +120,7 @@ namespace SportsReservationAPI.Controllers
         {
             var updated = await _teamService.UpdatePaymentStatusAsync(teamId, dto.IsPaid);
             if (!updated)
-                return NotFound(new { Error = $"Team {teamId} not found." });
+                return NotFound(new { error = $"Équipe {teamId} introuvable." });
 
             return Ok(new { Message = $"Team {teamId} payment status updated to {dto.IsPaid}." });
         }
@@ -139,11 +139,11 @@ namespace SportsReservationAPI.Controllers
             }
             catch (AccountAlreadyActivatedException ex)
             {
-                return Conflict(new { Error = ex.Message });
+                return Conflict(new { error = ex.Message });
             }
             catch (ValidationException ex)
             {
-                return BadRequest(new { Error = ex.Message });
+                return BadRequest(new { error = ex.Message });
             }
         }
 
@@ -194,7 +194,7 @@ namespace SportsReservationAPI.Controllers
             }
             catch (ValidationException ex)
             {
-                return BadRequest(new { Error = ex.Message });
+                return BadRequest(new { error = ex.Message });
             }
         }
 
