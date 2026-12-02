@@ -224,4 +224,57 @@ public class AdminTeamsTests
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
+
+    [Fact]
+    public async Task GetTeam_ChecksAuthAndReturnsTeamForAdmin()
+    {
+        var adminJwt = await _fixture.GetAdminJwtAsync();
+        var (teamId, participantJwt) = await _fixture.RegisterAndActivateTeamAsync(
+            "GetTeamAuthTeam", ApiTestFixture.UniqueEmail("getteam1"), ApiTestFixture.UniqueEmail("getteam2"));
+
+        try
+        {
+            var anonymous = await _fixture.Client.GetAsync($"/api/Teams/{teamId}");
+            Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+
+            var asParticipant = await _fixture.Client.SendAsync(AuthedRequest(HttpMethod.Get, $"/api/Teams/{teamId}", participantJwt));
+            Assert.Equal(HttpStatusCode.Forbidden, asParticipant.StatusCode);
+
+            var asAdmin = await _fixture.Client.SendAsync(AuthedRequest(HttpMethod.Get, $"/api/Teams/{teamId}", adminJwt));
+            Assert.Equal(HttpStatusCode.OK, asAdmin.StatusCode);
+            var team = await asAdmin.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal(teamId, team.GetProperty("id").GetInt32());
+            Assert.Equal("GetTeamAuthTeam", team.GetProperty("name").GetString());
+        }
+        finally
+        {
+            // Give the team back to the shared MaxTeams budget.
+            await _fixture.Client.SendAsync(AuthedRequest(HttpMethod.Delete, $"/api/Teams/{teamId}", adminJwt));
+        }
+    }
+
+    [Fact]
+    public async Task DeleteTeam_WithoutAdminRole_IsRejectedAndTeamSurvives()
+    {
+        var adminJwt = await _fixture.GetAdminJwtAsync();
+        var (teamId, participantJwt) = await _fixture.RegisterAndActivateTeamAsync(
+            "DeleteTeamAuthTeam", ApiTestFixture.UniqueEmail("delauth1"), ApiTestFixture.UniqueEmail("delauth2"));
+
+        try
+        {
+            var anonymous = await _fixture.Client.DeleteAsync($"/api/Teams/{teamId}");
+            Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+
+            var asParticipant = await _fixture.Client.SendAsync(AuthedRequest(HttpMethod.Delete, $"/api/Teams/{teamId}", participantJwt));
+            Assert.Equal(HttpStatusCode.Forbidden, asParticipant.StatusCode);
+
+            var stillThere = await _fixture.Client.SendAsync(AuthedRequest(HttpMethod.Get, $"/api/Teams/{teamId}", adminJwt));
+            Assert.Equal(HttpStatusCode.OK, stillThere.StatusCode);
+        }
+        finally
+        {
+            // Give the team back to the shared MaxTeams budget.
+            await _fixture.Client.SendAsync(AuthedRequest(HttpMethod.Delete, $"/api/Teams/{teamId}", adminJwt));
+        }
+    }
 }

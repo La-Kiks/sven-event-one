@@ -127,6 +127,40 @@ public class AuthTests
     }
 
     [Fact]
+    public async Task Activate_WithAlreadyUsedToken_ReturnsBadRequestAndKeepsFirstPassword()
+    {
+        var participant1 = ApiTestFixture.UniqueEmail("used-token");
+        var createResponse = await _fixture.Client.PostAsJsonAsync("/api/teams/create-team", new
+        {
+            teamDto = new { teamName = "UsedTokenTeam", version = "short", administration = "none" },
+            playerDtos = new[]
+            {
+                new { firstName = "Alice", lastName = "Test", email = participant1, phoneNumber = "+33612345678", category = "woman", outfit = "no", volunteer = false, acceptMails = true },
+                new { firstName = "Bob", lastName = "Test", email = ApiTestFixture.UniqueEmail("used-token2"), phoneNumber = "+33612345679", category = "man", outfit = "no", volunteer = false, acceptMails = true }
+            }
+        });
+        createResponse.EnsureSuccessStatusCode();
+
+        string token;
+        using (var context = _fixture.CreateDbContext())
+        {
+            token = (await context.Users.FirstAsync(u => u.Username == participant1)).VerificationToken!;
+        }
+
+        var first = await _fixture.Client.PostAsJsonAsync("/api/auth/activate", new { token, password = "FirstPassword123" });
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+
+        var second = await _fixture.Client.PostAsJsonAsync("/api/auth/activate", new { token, password = "SecondPassword456" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, second.StatusCode);
+        var body = await second.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+        Assert.Equal("Ce lien d'activation est invalide ou a expiré.", body.GetProperty("error").GetString());
+
+        var loginWithFirst = await _fixture.Client.PostAsJsonAsync("/api/auth/login", new { username = participant1, password = "FirstPassword123" });
+        Assert.Equal(HttpStatusCode.OK, loginWithFirst.StatusCode);
+    }
+
+    [Fact]
     public async Task Activate_WithPasswordUnder8Characters_ReturnsBadRequest()
     {
         var participant1 = ApiTestFixture.UniqueEmail("short-pw");

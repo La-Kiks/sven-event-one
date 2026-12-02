@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace SportsReservationAPI.Tests;
@@ -79,6 +80,68 @@ public class TeamRegistrationTests
         Assert.Equal(HttpStatusCode.BadRequest, secondResponse.StatusCode);
         var body = await secondResponse.Content.ReadAsStringAsync();
         Assert.Contains("associé", body);
+    }
+
+    [Fact]
+    public async Task CreateTeam_WhenTeamCapReached_ReturnsConflictAndCreatesNothing()
+    {
+        // The shared DB already holds other tests' teams, so top it up to the cap
+        // with bare filler rows, then remove exactly those rows afterwards so that
+        // tests running later in the collection still have room to register.
+        var countBefore = await _fixture.Client.GetFromJsonAsync<JsonElement>("/api/teams/count");
+        var maxTeams = countBefore.GetProperty("max").GetInt32();
+        var missing = Math.Max(0, maxTeams - countBefore.GetProperty("current").GetInt32());
+
+        var fillerIds = new List<int>();
+        try
+        {
+            using (var context = _fixture.CreateDbContext())
+            {
+                var fillers = Enumerable.Range(0, missing)
+                    .Select(i => new SportsReservationAPI.Models.Team.Team
+                    {
+                        Name = $"CapFillerTeam{i}",
+                        Version = "short",
+                        Administration = "none"
+                    })
+                    .ToList();
+                context.Teams.AddRange(fillers);
+                await context.SaveChangesAsync();
+                fillerIds.AddRange(fillers.Select(t => t.Id));
+            }
+
+            var atCap = await _fixture.Client.GetFromJsonAsync<JsonElement>("/api/teams/count");
+            Assert.True(atCap.GetProperty("isFull").GetBoolean());
+
+            var participant1 = ApiTestFixture.UniqueEmail("cap1");
+            var response = await _fixture.Client.PostAsJsonAsync("/api/teams/create-team", new
+            {
+                teamDto = new { teamName = "OverCapTeam", version = "short", administration = "none" },
+                playerDtos = new[]
+                {
+                    new { firstName = "Alice", lastName = "Test", email = participant1, phoneNumber = "+33612345678", category = "woman", outfit = "no", volunteer = false, acceptMails = true },
+                    new { firstName = "Bob", lastName = "Test", email = ApiTestFixture.UniqueEmail("cap2"), phoneNumber = "+33612345679", category = "man", outfit = "no", volunteer = false, acceptMails = true }
+                }
+            });
+
+            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+            var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal($"Registration is closed. The maximum of {maxTeams} teams has been reached.", body.GetProperty("error").GetString());
+
+            var afterRefusal = await _fixture.Client.GetFromJsonAsync<JsonElement>("/api/teams/count");
+            Assert.Equal(atCap.GetProperty("current").GetInt32(), afterRefusal.GetProperty("current").GetInt32());
+            using (var context = _fixture.CreateDbContext())
+            {
+                Assert.False(await context.Users.AnyAsync(u => u.Username == participant1));
+            }
+        }
+        finally
+        {
+            using var context = _fixture.CreateDbContext();
+            var fillers = await context.Teams.Where(t => fillerIds.Contains(t.Id)).ToListAsync();
+            context.Teams.RemoveRange(fillers);
+            await context.SaveChangesAsync();
+        }
     }
 
     [Fact]
