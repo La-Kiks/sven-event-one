@@ -46,7 +46,7 @@ namespace SportsReservationAPI.Controllers
                     new CreateTeamResponseDto
                     {
                         TeamId = teamId,
-                        Message = "Team created successfully. Procceed to payment."
+                        Message = "Équipe inscrite. Le paiement de l'inscription se fait sur la billetterie partenaire."
                     });
             }
             catch (ValidationException ex)

@@ -31,15 +31,15 @@ namespace SportsReservationAPI.Services
             if (exists)
                 throw new ValidationException("Cet email est déjà associé à un compte.");
 
-            return new User
+            var user = new User
             {
                 Username = email,
                 Role = "User",
                 PasswordHash = "",
-                EmailVerified = false,
-                VerificationToken = GenerateToken(),
-                VerificationTokenExpiresAt = DateTime.UtcNow.AddDays(7)
+                EmailVerified = false
             };
+            IssueVerificationToken(user);
+            return user;
         }
 
         public async Task<User> VerifyAndSetPasswordAsync(string token, string newPassword)
@@ -68,7 +68,7 @@ namespace SportsReservationAPI.Services
             if (team == null || team.Players.Count == 0)
                 throw new ValidationException("Équipe introuvable ou sans participant.");
 
-            var participant1 = team.Players.OrderBy(p => p.Id).First();
+            var participant1 = team.Participant1()!;
 
             var user = await _context.Users.FirstOrDefaultAsync(u => u.TeamId == teamId);
 
@@ -83,8 +83,7 @@ namespace SportsReservationAPI.Services
             }
             else
             {
-                user.VerificationToken = GenerateToken();
-                user.VerificationTokenExpiresAt = DateTime.UtcNow.AddDays(7);
+                IssueVerificationToken(user);
             }
 
             await _context.SaveChangesAsync();
@@ -122,7 +121,7 @@ namespace SportsReservationAPI.Services
                     continue;
                 }
 
-                var participant1 = team.Players.OrderBy(p => p.Id).First();
+                var participant1 = team.Participant1()!;
                 var user = team.Account;
 
                 try
@@ -135,8 +134,7 @@ namespace SportsReservationAPI.Services
                     }
                     else
                     {
-                        user.VerificationToken = GenerateToken();
-                        user.VerificationTokenExpiresAt = DateTime.UtcNow.AddDays(7);
+                        IssueVerificationToken(user);
                     }
                 }
                 catch (ValidationException ex)
@@ -200,10 +198,9 @@ namespace SportsReservationAPI.Services
             if (team == null || team.Players.Count == 0)
                 return;
 
-            var participant1 = team.Players.OrderBy(p => p.Id).First();
+            var participant1 = team.Participant1()!;
 
-            user.VerificationToken = GenerateToken();
-            user.VerificationTokenExpiresAt = DateTime.UtcNow.AddDays(7);
+            IssueVerificationToken(user);
             await _context.SaveChangesAsync();
 
             _rateLimiter.RecordEmailRequest(email);
@@ -211,6 +208,15 @@ namespace SportsReservationAPI.Services
             _rateLimiter.RecordGlobalReset();
 
             await _mailService.SendPasswordResetEmailAsync(user.Username, participant1.FirstName, BuildActivationUrl(user.VerificationToken));
+        }
+
+        // Activation and password-reset links share these fields and this validity.
+        private static readonly TimeSpan VerificationTokenValidity = TimeSpan.FromDays(7);
+
+        private static void IssueVerificationToken(User user)
+        {
+            user.VerificationToken = GenerateToken();
+            user.VerificationTokenExpiresAt = DateTime.UtcNow.Add(VerificationTokenValidity);
         }
 
         private static string GenerateToken()

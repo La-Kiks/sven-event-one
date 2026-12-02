@@ -172,7 +172,7 @@ namespace SportsReservationAPI.Services
             // it: once the account exists, changing this email would silently change the
             // participant's login credential with no re-verification. Use a dedicated
             // account-recovery flow instead (out of scope for this endpoint).
-            var participant1Id = team.Players.OrderBy(p => p.Id).First().Id;
+            var participant1Id = team.Participant1()!.Id;
 
             foreach (var playerDto in playerDtos)
             {
