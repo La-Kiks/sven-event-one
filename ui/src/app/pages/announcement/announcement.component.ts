@@ -2,7 +2,7 @@ import { Component, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
-import { EMPTY, Subject, Subscription, catchError, debounceTime, switchMap } from 'rxjs';
+import { EMPTY, Observable, Subject, Subscription, catchError, debounceTime, switchMap } from 'rxjs';
 import { AnnouncementService } from '../../services/announcement.service';
 import { AnnouncementPreview, AnnouncementProgress } from '../../models/announcement';
 import { AuthService } from '../../services/auth/auth.service';
@@ -28,11 +28,18 @@ export class AnnouncementComponent implements OnInit, OnDestroy {
 
   currentUser: { username: string; role: string } | null = null;
 
-  // The announcement in progress; while there is one, the page shows its progress
-  // instead of the composer.
+  // The latest announcement. While it is in progress (sending or paused) the page
+  // shows its progress instead of the composer; once finished or cancelled, its
+  // summary stays above the composer until the next one starts.
   isLoadingCurrent = true;
   loadError = '';
   current: AnnouncementProgress | null = null;
+
+  // Pause / resume / cancel.
+  isActing = false;
+  actionError = '';
+  actionInfo = '';
+  confirmingCancel = false;
 
   subject = '';
   message = '';
@@ -84,8 +91,7 @@ export class AnnouncementComponent implements OnInit, OnDestroy {
     this.announcementService.getCurrent().subscribe({
       next: (current) => {
         this.isLoadingCurrent = false;
-        this.current = current;
-        if (!current) this.onBatchSizeChange();
+        this.show(current);
       },
       error: () => {
         this.isLoadingCurrent = false;
@@ -170,7 +176,12 @@ export class AnnouncementComponent implements OnInit, OnDestroy {
       next: (progress) => {
         this.isStarting = false;
         this.confirmPreview = null;
-        this.current = progress;
+        this.actionInfo = '';
+        // The text is saved: a later announcement starts from a blank composer.
+        this.subject = '';
+        this.message = '';
+        this.testSuccess = '';
+        this.show(progress);
       },
       error: (err) => {
         this.isStarting = false;
@@ -185,6 +196,71 @@ export class AnnouncementComponent implements OnInit, OnDestroy {
           : "Le démarrage a échoué. Rechargez la page pour voir si le premier lot est parti avant de réessayer.";
       }
     });
+  }
+
+  // Sending or paused: the progress view replaces the composer.
+  get inProgress(): boolean {
+    return this.current?.status === 'sending' || this.current?.status === 'paused';
+  }
+
+  get isNextBatchOverdue(): boolean {
+    return !!this.current?.nextBatchAt && new Date(this.current.nextBatchAt).getTime() <= Date.now();
+  }
+
+  pause(): void {
+    this.act(id => this.announcementService.pause(id), 'Annonce mise en pause : aucun lot ne partira avant la reprise.');
+  }
+
+  resume(): void {
+    this.act(id => this.announcementService.resume(id), 'Envoi repris.');
+  }
+
+  askCancel(): void {
+    this.actionError = '';
+    this.confirmingCancel = true;
+  }
+
+  keepAnnouncement(): void {
+    this.confirmingCancel = false;
+  }
+
+  cancelAnnouncement(): void {
+    this.act(id => this.announcementService.cancel(id), 'Annonce annulée : les équipes restantes ne la recevront pas.');
+  }
+
+  private act(call: (id: number) => Observable<AnnouncementProgress>, done: string): void {
+    if (!this.current || this.isActing) return;
+    this.isActing = true;
+    this.actionError = '';
+    this.actionInfo = '';
+
+    call(this.current.id).subscribe({
+      next: (progress) => {
+        this.isActing = false;
+        this.confirmingCancel = false;
+        this.actionInfo = done;
+        this.show(progress);
+      },
+      error: (err) => {
+        this.isActing = false;
+        this.confirmingCancel = false;
+        this.actionError = err.error?.error ?? "L'action a échoué. Rechargez la page et réessayez.";
+        // The status may have changed meanwhile (another tab, or the announcement finished).
+        if (err.status === 409 || err.status === 404) this.reloadKeepingError();
+      }
+    });
+  }
+
+  private reloadKeepingError(): void {
+    this.announcementService.getCurrent().subscribe({
+      next: (current) => this.show(current),
+      error: () => { }
+    });
+  }
+
+  private show(progress: AnnouncementProgress | null): void {
+    this.current = progress;
+    if (!this.inProgress) this.onBatchSizeChange();
   }
 
   formatDate(value: string | null): string {

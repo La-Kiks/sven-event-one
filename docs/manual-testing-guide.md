@@ -74,8 +74,11 @@ Build the URL yourself: `http://localhost:<UI_PORT>/activer-compte?token=<Verifi
 2. Fill **Objet** and **Message** (two paragraphs separated by a blank line, plus a `https://` link).
 3. **Envoyer un test** to your own address. Check the email: "Bonjour," greeting, two paragraphs, a clickable link, the "Vous recevez cet email…" footer. With Mailgun unconfigured, a red error shows instead.
 4. Change **Équipes par lot** (default 20): the line below updates the teams, distinct addresses, batches and days. 0 or 101 shows an error and disables the start button.
-5. **Démarrer l'annonce**: the confirm box shows teams, addresses and days. In dev only (seeded `@example.com` players), use a small batch size, confirm, and check that the page switches to the progress view: "Lot 1 sur n", teams reached out of the total, start time (Paris time), failed addresses, and the locked text. Reload: the progress view stays. Only one announcement can be in progress; there is no cancel yet, so clear it in the dev database (`DELETE FROM Announcements`) to compose another.
-6. As a participant, open `/annonce`: you're sent to `/mon-equipe`.
+5. **Démarrer l'annonce**: the confirm box shows teams, addresses and days. In dev only (seeded `@example.com` players), use a small batch size, confirm, and check that the page switches to the progress view: "En cours d'envoi" badge, "Lot 1 sur n", teams reached out of the total, "Prochain lot le …" 24 hours after the first batch (Paris time), start time, failed addresses, and the locked text. Reload: the progress view stays.
+6. **Mettre en pause**: the badge reads "En pause", the next-batch line says no batch goes out during the pause, and the button becomes **Reprendre l'envoi**. **Reprendre l'envoi**: back to "En cours d'envoi" with the same next send time (or "dans la minute" if it is already past).
+7. **Annuler l'annonce** shows a red confirm box with the number of teams not yet reached. **Continuer l'envoi** closes it and changes nothing. **Confirmer l'annulation**: the composer comes back, with a "Dernière annonce" summary (badge "Annulée", teams reached, failed addresses) above it; a new announcement can be started. The summary also shows (badge "Terminée") once every team has been reached.
+8. The next batches are sent by the backend about every minute once 24 hours have passed since the last one (`AnnouncementScheduler`); there is nothing to click. To see one in dev without waiting, set `LastBatchAt` back by a day in the dev database (`UPDATE Announcements SET LastBatchAt = DATEADD(day, -1, LastBatchAt) WHERE Status = 'Sending'`) and reload the page a minute later: "Lot 2 sur n".
+9. As a participant, open `/annonce`: you're sent to `/mon-equipe`.
 
 ## 10. Login lockout and event date
 

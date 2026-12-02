@@ -12,7 +12,7 @@ export class AnnouncementService {
 
     constructor(private http: HttpClient) { }
 
-    // null when no announcement is in progress (the API answers 204).
+    // The latest announcement; null when there has never been one (the API answers 204).
     getCurrent(): Observable<AnnouncementProgress | null> {
         return this.http.get<AnnouncementProgress | null>(`${this.apiUrl}/current`);
     }
@@ -28,5 +28,18 @@ export class AnnouncementService {
     // Saves the announcement and sends its first batch at once.
     start(subject: string, message: string, batchSize: number): Observable<AnnouncementProgress> {
         return this.http.post<AnnouncementProgress>(`${this.apiUrl}/start`, { subject, message, batchSize });
+    }
+
+    pause(id: number): Observable<AnnouncementProgress> {
+        return this.http.post<AnnouncementProgress>(`${this.apiUrl}/${id}/pause`, null);
+    }
+
+    resume(id: number): Observable<AnnouncementProgress> {
+        return this.http.post<AnnouncementProgress>(`${this.apiUrl}/${id}/resume`, null);
+    }
+
+    // Final: the remaining teams are not emailed.
+    cancel(id: number): Observable<AnnouncementProgress> {
+        return this.http.post<AnnouncementProgress>(`${this.apiUrl}/${id}/cancel`, null);
     }
 }

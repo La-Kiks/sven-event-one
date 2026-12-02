@@ -23,18 +23,21 @@
         </div>
 
         <p class="feedback" role="status" *ngIf="isLoadingCurrent">Chargement...</p>
+        <p class="feedback feedback--ok action-feedback" role="status" *ngIf="actionInfo">{{ actionInfo }}</p>
+        <p class="feedback feedback--error action-feedback" role="alert" *ngIf="actionError">{{ actionError }}</p>
 
         <section class="panel" *ngIf="loadError">
             <p class="feedback feedback--error" role="alert">{{ loadError }}</p>
             <button class="secondary-btn retry-btn" (click)="loadCurrent()">Réessayer</button>
         </section>
 
-        <!-- ── Progress of the announcement in progress ─────────────────────── -->
-        <ng-container *ngIf="!isLoadingCurrent && !loadError && current">
+        <!-- ── Progress of the announcement in progress (sending or paused) ─── -->
+        <ng-container *ngIf="!isLoadingCurrent && !loadError && current && inProgress">
             <section class="panel">
                 <div class="progress-head">
                     <h2 class="panel__title">Annonce en cours</h2>
-                    <span class="status-badge">En cours d'envoi</span>
+                    <span class="status-badge" *ngIf="current.status === 'sending'">En cours d'envoi</span>
+                    <span class="status-badge status-badge--paused" *ngIf="current.status === 'paused'">En pause</span>
                 </div>
 
                 <dl class="stats">
@@ -58,11 +61,52 @@
                     <span class="progress-bar__fill" [style.width.%]="reachedPercent"></span>
                 </div>
 
+                <p class="next-batch" *ngIf="current.status === 'sending' && current.nextBatchAt">
+                    <ng-container *ngIf="!isNextBatchOverdue">
+                        Prochain lot le <strong>{{ formatDate(current.nextBatchAt) }}</strong> (heure de Paris).
+                    </ng-container>
+                    <ng-container *ngIf="isNextBatchOverdue">
+                        Prochain lot : <strong>dans la minute</strong> (prévu le {{ formatDate(current.nextBatchAt) }}, heure de Paris).
+                    </ng-container>
+                </p>
+                <p class="next-batch" *ngIf="current.status === 'paused'">
+                    Aucun lot ne part pendant la pause. À la reprise, le prochain lot partira 24 heures après le
+                    dernier, ou dans la minute si ce délai est déjà passé.
+                </p>
+
                 <p class="meta">
                     Démarrée le {{ formatDate(current.startedAt) }}<ng-container *ngIf="current.lastBatchAt">,
                         dernier lot envoyé le {{ formatDate(current.lastBatchAt) }}</ng-container>
                     (heure de Paris).
                 </p>
+
+                <div class="actions" *ngIf="!confirmingCancel">
+                    <button class="secondary-btn" *ngIf="current.status === 'sending'" (click)="pause()"
+                        [disabled]="isActing">
+                        {{ isActing ? 'Mise en pause...' : 'Mettre en pause' }}
+                    </button>
+                    <button class="primary-btn" *ngIf="current.status === 'paused'" (click)="resume()"
+                        [disabled]="isActing">
+                        {{ isActing ? 'Reprise...' : "Reprendre l'envoi" }}
+                    </button>
+                    <button class="danger-btn" (click)="askCancel()" [disabled]="isActing">Annuler l'annonce</button>
+                </div>
+
+                <div class="delete-confirm" *ngIf="confirmingCancel">
+                    <p class="confirm-text">
+                        Annuler l'annonce ? Les <strong>{{ current.teamsTotal - current.teamsReached }}</strong>
+                        équipe(s) pas encore atteinte(s) ne la recevront pas. C'est définitif : pour les prévenir, il
+                        faudra démarrer une nouvelle annonce.
+                    </p>
+                    <div class="confirm-actions">
+                        <button class="confirm-cancel-btn" (click)="keepAnnouncement()" [disabled]="isActing">
+                            Continuer l'envoi
+                        </button>
+                        <button class="confirm-delete-btn" (click)="cancelAnnouncement()" [disabled]="isActing">
+                            {{ isActing ? 'Annulation...' : "Confirmer l'annulation" }}
+                        </button>
+                    </div>
+                </div>
             </section>
 
             <section class="panel">
@@ -86,8 +130,47 @@
             </section>
         </ng-container>
 
-        <!-- ── Composer ────────────────────────────────────────────────────── -->
-        <ng-container *ngIf="!isLoadingCurrent && !loadError && !current">
+        <!-- ── Composer, below the summary of the last ended announcement ──── -->
+        <ng-container *ngIf="!isLoadingCurrent && !loadError && !inProgress">
+            <section class="panel" *ngIf="current as last">
+                <div class="progress-head">
+                    <h2 class="panel__title">Dernière annonce</h2>
+                    <span class="status-badge status-badge--done" *ngIf="last.status === 'finished'">Terminée</span>
+                    <span class="status-badge status-badge--cancelled" *ngIf="last.status === 'cancelled'">Annulée</span>
+                </div>
+                <p class="locked-subject">{{ last.subject }}</p>
+
+                <dl class="stats">
+                    <div class="stat">
+                        <dt>Lots envoyés</dt>
+                        <dd><strong>{{ last.batchesSent }}</strong></dd>
+                    </div>
+                    <div class="stat">
+                        <dt>Équipes atteintes</dt>
+                        <dd><strong>{{ last.teamsReached }}</strong> sur {{ last.teamsTotal }}</dd>
+                    </div>
+                </dl>
+
+                <p class="meta">
+                    Démarrée le {{ formatDate(last.startedAt) }}<ng-container *ngIf="last.lastBatchAt">,
+                        dernier lot envoyé le {{ formatDate(last.lastBatchAt) }}</ng-container>
+                    (heure de Paris).
+                </p>
+
+                <p class="field__hint" *ngIf="last.status === 'finished'">Toutes les équipes ont été atteintes.</p>
+                <p class="field__hint" *ngIf="last.status === 'cancelled' && last.teamsReached < last.teamsTotal">
+                    Annulée avant la fin : {{ last.teamsTotal - last.teamsReached }} équipe(s) n'ont pas reçu l'annonce.
+                </p>
+                <ng-container *ngIf="last.failures.length > 0">
+                    <p class="field__hint">Adresses en échec, à contacter à la main :</p>
+                    <ul class="failures">
+                        <li *ngFor="let f of last.failures">
+                            {{ f.email }} ({{ f.teamName }}) : {{ f.error }}
+                        </li>
+                    </ul>
+                </ng-container>
+            </section>
+
             <section class="panel">
                 <label class="field">
                     <span class="field__label">Objet</span>
