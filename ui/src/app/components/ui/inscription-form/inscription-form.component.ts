@@ -5,6 +5,7 @@ import { Subscription } from 'rxjs';
 import { ModalComponent, StatusType } from '../modal/modal.component';
 import { CreateTeamWithPlayersRequest } from '../../../models/create-team-request';
 import { TeamService } from '../../../services/team.service';
+import { ADMINISTRATION_LABELS } from '../../../models/administration';
 import { CATEGORY_LABELS, CATEGORY_OPTIONS } from '../../../models/category';
 
 const FORM_STORAGE_KEY = 'inscription-form-draft';
@@ -65,15 +66,7 @@ export class InscriptionFormComponent implements OnInit, OnDestroy {
     no: 'Non.'
   };
   readonly versionLabels: Record<string, string> = { short: 'Courte', long: 'Longue' };
-  readonly administrationLabels: Record<string, string> = {
-    none: 'Autre',
-    gendarmerie: 'Gendarmerie',
-    militaire: 'Militaire',
-    penitancier: 'Pénitancier',
-    municipale: 'Police Municipale',
-    nationale: 'Police Nationale',
-    pompier: 'Pompier',
-  };
+  readonly administrationLabels = ADMINISTRATION_LABELS;
 
   private readonly requiredMessages: Record<string, string> = {
     'step1.category_a': 'Merci de choisir une catégorie.',

@@ -208,7 +208,7 @@ namespace SportsReservationAPI.Controllers
                 Administration = team.Administration,
                 IsPaid = team.IsPaid,
                 HasAccount = team.Account != null,
-                AccountVerified = team.Account?.EmailVerified ?? false,
+                AccountVerified = !team.HasPendingAccount(),
                 // Ordered by Id so index 0 is always Participant 1 (the account/login owner) —
                 // EF's navigation collection order isn't otherwise guaranteed stable.
                 Players = team.Players.OrderBy(p => p.Id).Select(p => new PlayerDto
