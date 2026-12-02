@@ -1,0 +1,53 @@
+namespace SportsReservationAPI.Models.Announcement
+{
+    // A message composed once and emailed in announcement batches (GLOSSARY.md,
+    // docs/adr/0002). Subject, message and batch size never change after start:
+    // there is deliberately no setter path from the API once the row exists.
+    public class Announcement
+    {
+        public int Id { get; set; }
+        public required string Subject { get; set; }
+        public required string Message { get; set; }
+        public int BatchSize { get; set; }
+
+        // Stored as a string so new statuses need no migration.
+        public AnnouncementStatus Status { get; set; }
+
+        public DateTime StartedAt { get; set; }
+        // Reference for the next batch (a later scheduler sends one 24 hours after it).
+        public DateTime? LastBatchAt { get; set; }
+        public int BatchesSent { get; set; }
+
+        // Teams registered when the announcement started; never grows afterwards.
+        public List<AnnouncementTarget> Targets { get; set; } = [];
+        public List<AnnouncementDelivery> Deliveries { get; set; } = [];
+    }
+
+    public enum AnnouncementStatus
+    {
+        // In progress: only one announcement may be in progress at a time.
+        Sending
+    }
+
+    // One team targeted by an announcement. No foreign key to Teams on purpose:
+    // a team deleted later simply no longer matches, and is skipped.
+    public class AnnouncementTarget
+    {
+        public int AnnouncementId { get; set; }
+        public int TeamId { get; set; }
+    }
+
+    // Delivery of one announcement to one email address (trimmed, lower-case).
+    // Sent addresses are never emailed again; failed ones are retried first.
+    public class AnnouncementDelivery
+    {
+        public int Id { get; set; }
+        public int AnnouncementId { get; set; }
+        public required string Email { get; set; }
+        // Team the last attempt was made for (no foreign key, see AnnouncementTarget).
+        public int TeamId { get; set; }
+        public bool Sent { get; set; }
+        public string? LastError { get; set; }
+        public DateTime LastAttemptAt { get; set; }
+    }
+}

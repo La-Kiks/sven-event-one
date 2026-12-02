@@ -99,6 +99,8 @@ builder.Services.AddHttpClient<MailService>();
 builder.Services.AddSingleton<PasswordResetRateLimiter>();
 builder.Services.AddSingleton<LoginRateLimiter>();
 builder.Services.AddSingleton<UnsubscribeLinkService>();
+// Clock for announcement batch times; tests can swap it to move time.
+builder.Services.AddSingleton(TimeProvider.System);
 
 // JWT Authentication
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)

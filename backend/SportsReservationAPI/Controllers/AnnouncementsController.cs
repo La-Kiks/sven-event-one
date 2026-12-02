@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SportsReservationAPI.Exceptions;
 using SportsReservationAPI.Models.Announcement;
 using SportsReservationAPI.Models.User;
 using SportsReservationAPI.Services;
@@ -18,12 +19,22 @@ namespace SportsReservationAPI.Controllers
             _announcementService = announcementService;
         }
 
-        // Exact count "send" will email (dedup included), shown in the confirm dialog.
-        [HttpGet("recipients")]
-        public async Task<IActionResult> GetRecipientCount()
+        // The announcement in progress with its progress, or 204 when there is none.
+        [HttpGet("current")]
+        public async Task<IActionResult> GetCurrent()
         {
-            var recipients = await _announcementService.GetRecipientsAsync();
-            return Ok(new { count = recipients.Count });
+            var progress = await _announcementService.GetCurrentProgressAsync();
+            return progress == null ? NoContent() : Ok(progress);
+        }
+
+        // Teams, distinct addresses and batches that starting now would take.
+        [HttpGet("preview")]
+        public async Task<IActionResult> Preview([FromQuery] int batchSize = AnnouncementLimits.DefaultBatchSize)
+        {
+            if (batchSize < AnnouncementLimits.MinBatchSize || batchSize > AnnouncementLimits.MaxBatchSize)
+                return BadRequest(new { error = AnnouncementLimits.BatchSizeMessage });
+
+            return Ok(await _announcementService.PreviewAsync(batchSize));
         }
 
         [HttpPost("test")]
@@ -37,11 +48,18 @@ namespace SportsReservationAPI.Controllers
             return Ok(new { sent = true });
         }
 
-        [HttpPost("send")]
-        public async Task<IActionResult> SendToAll([FromBody] AnnouncementDto dto)
+        // Saves the announcement (text locked from now on) and sends batch 1 at once.
+        [HttpPost("start")]
+        public async Task<IActionResult> Start([FromBody] StartAnnouncementDto dto)
         {
-            var result = await _announcementService.SendToAllAsync(dto.Subject, dto.Message);
-            return Ok(result);
+            try
+            {
+                return Ok(await _announcementService.StartAsync(dto.Subject, dto.Message, dto.BatchSize));
+            }
+            catch (AnnouncementConflictException ex)
+            {
+                return Conflict(new { error = ex.Message });
+            }
         }
     }
 }

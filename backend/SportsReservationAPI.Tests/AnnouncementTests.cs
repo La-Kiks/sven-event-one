@@ -1,10 +1,18 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using SportsReservationAPI.Models;
+using SportsReservationAPI.Services;
 using Xunit;
 
 namespace SportsReservationAPI.Tests;
 
+// Announcements sent in announcement batches (issue #34, ADR 0002). The test database is
+// shared with the whole suite, so every test that starts an announcement first clears the
+// announcement tables (only one announcement can be in progress) and computes what it
+// expects from the teams actually in the database.
 [Collection("Api")]
 public class AnnouncementTests
 {
@@ -15,6 +23,8 @@ public class AnnouncementTests
         _fixture = fixture;
     }
 
+    private FakeMailgun Mailgun => _fixture.Factory.Mailgun;
+
     private static HttpRequestMessage AuthedRequest(HttpMethod method, string url, string jwt, object? body = null)
     {
         var request = new HttpRequestMessage(method, url);
@@ -23,7 +33,7 @@ public class AnnouncementTests
         return request;
     }
 
-    private async Task RegisterTeamAsync(string teamName, string p1Email, string p2Email)
+    private async Task<int> RegisterTeamAsync(string teamName, string p1Email, string p2Email)
     {
         var response = await _fixture.Client.PostAsJsonAsync("/api/teams/create-team", new
         {
@@ -35,91 +45,262 @@ public class AnnouncementTests
             }
         });
         response.EnsureSuccessStatusCode();
-    }
-
-    private async Task<int> GetRecipientCountAsync(string adminJwt)
-    {
-        var response = await _fixture.Client.SendAsync(AuthedRequest(HttpMethod.Get, "/api/announcements/recipients", adminJwt));
-        response.EnsureSuccessStatusCode();
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
-        return body.GetProperty("count").GetInt32();
+        return body.GetProperty("teamId").GetInt32();
+    }
+
+    private async Task ClearAnnouncementsAsync()
+    {
+        using var context = _fixture.CreateDbContext();
+        await context.Announcements.ExecuteDeleteAsync();
+    }
+
+    private Task<HttpResponseMessage> StartAsync(string jwt, string subject, int batchSize, string message = "Nouvelle date : dimanche 4 avril 2027.") =>
+        _fixture.Client.SendAsync(AuthedRequest(HttpMethod.Post, "/api/announcements/start", jwt, new { subject, message, batchSize }));
+
+    private static string UniqueSubject(string label) => $"{label} {Guid.NewGuid():N}";
+
+    private List<FakeMail> MailsFor(string subject) => Mailgun.Mails.Where(m => m.Subject == subject).ToList();
+
+    // Team ids in registration order with each team's distinct addresses (trimmed, lower-case).
+    private async Task<List<(int Id, List<string> Addresses)>> TeamsInDbAsync()
+    {
+        using var context = _fixture.CreateDbContext();
+        var teams = await context.Teams.OrderBy(t => t.Id)
+            .Select(t => new { t.Id, Emails = t.Players.Select(p => p.Email).ToList() })
+            .ToListAsync();
+        return teams.Select(t => (t.Id, t.Emails.Select(e => e.Trim().ToLowerInvariant()).Distinct().ToList())).ToList();
     }
 
     [Fact]
-    public async Task Recipients_CountsUniqueEmailsCaseInsensitively()
+    public async Task Start_SendsOneBatchOfTeamsInRegistrationOrder_WithUnsubscribeLinks()
     {
+        await ClearAnnouncementsAsync();
         var adminJwt = await _fixture.GetAdminJwtAsync();
-        var before = await GetRecipientCountAsync(adminJwt);
+        await RegisterTeamAsync("AnnOrderTeamA", ApiTestFixture.UniqueEmail("ann-order-a1"), ApiTestFixture.UniqueEmail("ann-order-a2"));
+        await RegisterTeamAsync("AnnOrderTeamB", ApiTestFixture.UniqueEmail("ann-order-b1"), ApiTestFixture.UniqueEmail("ann-order-b2"));
+        var subject = UniqueSubject("Batch order");
 
-        var shared = ApiTestFixture.UniqueEmail("ann-shared");
-        await RegisterTeamAsync("AnnDedupTeamA", ApiTestFixture.UniqueEmail("ann-a1"), shared);
-        await RegisterTeamAsync("AnnDedupTeamB", ApiTestFixture.UniqueEmail("ann-b1"), shared.ToUpperInvariant());
-
-        var after = await GetRecipientCountAsync(adminJwt);
-
-        // 4 player rows, 3 unique addresses.
-        Assert.Equal(before + 3, after);
-    }
-
-    [Fact]
-    public async Task Send_ReturnsOneResultPerUniqueEmail()
-    {
-        var adminJwt = await _fixture.GetAdminJwtAsync();
-        var p1 = ApiTestFixture.UniqueEmail("ann-send1");
-        var shared = ApiTestFixture.UniqueEmail("ann-send-shared");
-        await RegisterTeamAsync("AnnSendTeamA", p1, shared);
-        await RegisterTeamAsync("AnnSendTeamB", ApiTestFixture.UniqueEmail("ann-send2"), shared.ToUpperInvariant());
-
-        var response = await _fixture.Client.SendAsync(AuthedRequest(HttpMethod.Post, "/api/announcements/send", adminJwt,
-            new { subject = "Report", message = "Nouvelle date bientôt." }));
+        var response = await StartAsync(adminJwt, subject, batchSize: 2);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
-        var total = body.GetProperty("total").GetInt32();
-        Assert.Equal(total, body.GetProperty("sent").GetInt32() + body.GetProperty("failed").GetInt32());
-        Assert.Equal(await GetRecipientCountAsync(adminJwt), total);
+        var teams = await TeamsInDbAsync();
+        var expected = teams.Take(2).SelectMany(t => t.Addresses).Distinct().OrderBy(e => e).ToList();
+        var mails = MailsFor(subject);
+        Assert.Equal(expected, mails.Select(m => m.To.ToLowerInvariant()).OrderBy(e => e).ToList());
 
-        // Mailgun is unconfigured in tests, so every send fails and is listed exactly once.
-        var failedEmails = body.GetProperty("failures").EnumerateArray()
-            .Select(f => f.GetProperty("email").GetString()!.ToLowerInvariant())
-            .ToList();
-        Assert.Single(failedEmails, e => e == p1.ToLowerInvariant());
-        Assert.Single(failedEmails, e => e == shared.ToLowerInvariant());
+        var unsubscribeLinks = _fixture.Factory.Services.GetRequiredService<UnsubscribeLinkService>();
+        Assert.All(mails, m => Assert.Contains(unsubscribeLinks.BuildUrl(m.To), m.Text));
+
+        var progress = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("sending", progress.GetProperty("status").GetString());
+        Assert.Equal(1, progress.GetProperty("batchesSent").GetInt32());
+        Assert.Equal(2, progress.GetProperty("batchSize").GetInt32());
+        Assert.Equal(teams.Count, progress.GetProperty("teamsTotal").GetInt32());
+        Assert.Equal(subject, progress.GetProperty("subject").GetString());
     }
 
     [Fact]
-    public async Task Test_WithMailgunUnconfigured_Returns502()
+    public async Task Start_SendsOneEmailPerDistinctAddress_AndRecordsEachDelivery()
+    {
+        await ClearAnnouncementsAsync();
+        var adminJwt = await _fixture.GetAdminJwtAsync();
+        var shared = ApiTestFixture.UniqueEmail("ann-shared");
+        await RegisterTeamAsync("AnnSharedTeam", shared, shared.ToUpperInvariant());
+        var failing = FakeMailgun.FailingEmail("ann-fail");
+        await RegisterTeamAsync("AnnFailingTeam", failing, ApiTestFixture.UniqueEmail("ann-fail-p2"));
+        var subject = UniqueSubject("Dedup");
+
+        // Large enough to take every registered team in batch 1.
+        var response = await StartAsync(adminJwt, subject, batchSize: 100);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var mails = MailsFor(subject);
+        Assert.Single(mails, m => m.To.Equals(shared, StringComparison.OrdinalIgnoreCase));
+        Assert.Single(mails, m => m.To.Equals(failing, StringComparison.OrdinalIgnoreCase));
+        // Every address of every team at most once.
+        Assert.Equal(mails.Count, mails.Select(m => m.To.ToLowerInvariant()).Distinct().Count());
+
+        using var context = _fixture.CreateDbContext();
+        var announcement = await context.Announcements.SingleAsync();
+        var deliveries = await context.AnnouncementDeliveries.Where(d => d.AnnouncementId == announcement.Id).ToListAsync();
+        Assert.Equal(mails.Count, deliveries.Count);
+        var sharedDelivery = deliveries.Single(d => d.Email == shared.ToLowerInvariant());
+        Assert.True(sharedDelivery.Sent);
+        Assert.Null(sharedDelivery.LastError);
+        var failedDelivery = deliveries.Single(d => d.Email == failing.ToLowerInvariant());
+        Assert.False(failedDelivery.Sent);
+        Assert.False(string.IsNullOrEmpty(failedDelivery.LastError));
+
+        var progress = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var failures = progress.GetProperty("failures").EnumerateArray().ToList();
+        var failure = Assert.Single(failures, f => f.GetProperty("email").GetString() == failing.ToLowerInvariant());
+        Assert.Equal("AnnFailingTeam", failure.GetProperty("teamName").GetString());
+        Assert.False(string.IsNullOrEmpty(failure.GetProperty("error").GetString()));
+        Assert.True(progress.GetProperty("teamsReached").GetInt32() < progress.GetProperty("teamsTotal").GetInt32());
+    }
+
+    [Fact]
+    public async Task Start_WhileOneIsInProgress_Returns409AndKeepsTheFirstText()
+    {
+        await ClearAnnouncementsAsync();
+        var adminJwt = await _fixture.GetAdminJwtAsync();
+        await RegisterTeamAsync("AnnConflictTeam", ApiTestFixture.UniqueEmail("ann-conflict1"), ApiTestFixture.UniqueEmail("ann-conflict2"));
+        var first = UniqueSubject("First");
+        var second = UniqueSubject("Second");
+
+        var firstResponse = await StartAsync(adminJwt, first, batchSize: 1);
+        var secondResponse = await StartAsync(adminJwt, second, batchSize: 1);
+
+        Assert.Equal(HttpStatusCode.OK, firstResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, secondResponse.StatusCode);
+        var error = await secondResponse.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(AnnouncementService.AlreadyInProgressMessage, error.GetProperty("error").GetString());
+        Assert.Empty(MailsFor(second));
+
+        var current = await _fixture.Client.SendAsync(AuthedRequest(HttpMethod.Get, "/api/announcements/current", adminJwt));
+        Assert.Equal(HttpStatusCode.OK, current.StatusCode);
+        var body = await current.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(first, body.GetProperty("subject").GetString());
+    }
+
+    [Fact]
+    public async Task LaterBatches_SkipTeamsDeletedAfterStart_AndTeamsRegisteredAfterStart()
+    {
+        await ClearAnnouncementsAsync();
+        var adminJwt = await _fixture.GetAdminJwtAsync();
+        await RegisterTeamAsync("AnnLaterOlder", ApiTestFixture.UniqueEmail("ann-later-w1"), ApiTestFixture.UniqueEmail("ann-later-w2"));
+        var deletedP1 = ApiTestFixture.UniqueEmail("ann-later-x1");
+        var deletedTeamId = await RegisterTeamAsync("AnnLaterDeleted", deletedP1, ApiTestFixture.UniqueEmail("ann-later-x2"));
+        var keptP1 = ApiTestFixture.UniqueEmail("ann-later-y1");
+        await RegisterTeamAsync("AnnLaterKept", keptP1, ApiTestFixture.UniqueEmail("ann-later-y2"));
+        var teamsAtStart = (await TeamsInDbAsync()).Count;
+        var subject = UniqueSubject("Later");
+
+        // Batch 1 reaches every team but the last two registered.
+        var response = await StartAsync(adminJwt, subject, batchSize: teamsAtStart - 2);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.DoesNotContain(MailsFor(subject), m => m.To == deletedP1 || m.To == keptP1);
+
+        var lateP1 = ApiTestFixture.UniqueEmail("ann-later-z1");
+        await RegisterTeamAsync("AnnLaterLate", lateP1, ApiTestFixture.UniqueEmail("ann-later-z2"));
+        var delete = await _fixture.Client.SendAsync(AuthedRequest(HttpMethod.Delete, $"/api/Teams/{deletedTeamId}", adminJwt));
+        Assert.Equal(HttpStatusCode.NoContent, delete.StatusCode);
+
+        // Nothing sends later batches automatically yet: drive them through the service,
+        // as the scheduler will. Failed addresses are retried first, so it may take
+        // more than one batch to reach the kept team.
+        for (var i = 0; i < 20 && !MailsFor(subject).Any(m => m.To == keptP1); i++)
+        {
+            using var scope = _fixture.Factory.Services.CreateScope();
+            var service = scope.ServiceProvider.GetRequiredService<AnnouncementService>();
+            var announcement = await service.GetInProgressAsync();
+            if (await service.SendNextBatchAsync(announcement!) == 0) break;
+        }
+
+        var mails = MailsFor(subject);
+        Assert.Single(mails, m => m.To == keptP1);
+        Assert.DoesNotContain(mails, m => m.To == deletedP1);
+        Assert.DoesNotContain(mails, m => m.To == lateP1);
+
+        var current = await _fixture.Client.SendAsync(AuthedRequest(HttpMethod.Get, "/api/announcements/current", adminJwt));
+        var progress = await current.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(teamsAtStart - 1, progress.GetProperty("teamsTotal").GetInt32());
+        Assert.True(progress.GetProperty("batchesSent").GetInt32() >= 2);
+    }
+
+    [Fact]
+    public async Task Current_WithNoAnnouncementInProgress_Returns204()
+    {
+        await ClearAnnouncementsAsync();
+        var adminJwt = await _fixture.GetAdminJwtAsync();
+
+        var response = await _fixture.Client.SendAsync(AuthedRequest(HttpMethod.Get, "/api/announcements/current", adminJwt));
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Preview_CountsTeamsDistinctAddressesAndBatches()
+    {
+        var adminJwt = await _fixture.GetAdminJwtAsync();
+        var shared = ApiTestFixture.UniqueEmail("ann-preview-shared");
+        await RegisterTeamAsync("AnnPreviewTeamA", ApiTestFixture.UniqueEmail("ann-preview-a1"), shared);
+        await RegisterTeamAsync("AnnPreviewTeamB", ApiTestFixture.UniqueEmail("ann-preview-b1"), shared.ToUpperInvariant());
+
+        var response = await _fixture.Client.SendAsync(AuthedRequest(HttpMethod.Get, "/api/announcements/preview?batchSize=7", adminJwt));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var teams = await TeamsInDbAsync();
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(teams.Count, body.GetProperty("teams").GetInt32());
+        Assert.Equal(teams.SelectMany(t => t.Addresses).Distinct().Count(), body.GetProperty("addresses").GetInt32());
+        Assert.Equal((teams.Count + 6) / 7, body.GetProperty("batches").GetInt32());
+    }
+
+    [Fact]
+    public async Task PreviewAndStart_RejectInvalidInput()
+    {
+        await ClearAnnouncementsAsync();
+        var adminJwt = await _fixture.GetAdminJwtAsync();
+
+        foreach (var batchSize in new[] { 0, 101 })
+        {
+            var preview = await _fixture.Client.SendAsync(AuthedRequest(HttpMethod.Get, $"/api/announcements/preview?batchSize={batchSize}", adminJwt));
+            Assert.Equal(HttpStatusCode.BadRequest, preview.StatusCode);
+            var start = await StartAsync(adminJwt, "Objet", batchSize);
+            Assert.Equal(HttpStatusCode.BadRequest, start.StatusCode);
+            var error = await start.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal("La taille des lots doit être comprise entre 1 et 100 équipes.", error.GetProperty("error").GetString());
+        }
+
+        foreach (var (subject, message) in new[] { ("", "Message"), ("Objet", ""), (new string('a', 201), "Message") })
+        {
+            var start = await StartAsync(adminJwt, subject, 20, message);
+            Assert.Equal(HttpStatusCode.BadRequest, start.StatusCode);
+        }
+
+        var current = await _fixture.Client.SendAsync(AuthedRequest(HttpMethod.Get, "/api/announcements/current", adminJwt));
+        Assert.Equal(HttpStatusCode.NoContent, current.StatusCode);
+    }
+
+    [Fact]
+    public async Task OneShotSendAndRecipientCount_AreGone()
+    {
+        var adminJwt = await _fixture.GetAdminJwtAsync();
+
+        var send = await _fixture.Client.SendAsync(AuthedRequest(HttpMethod.Post, "/api/announcements/send", adminJwt,
+            new { subject = "x", message = "y" }));
+        var recipients = await _fixture.Client.SendAsync(AuthedRequest(HttpMethod.Get, "/api/announcements/recipients", adminJwt));
+
+        Assert.Equal(HttpStatusCode.NotFound, send.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, recipients.StatusCode);
+    }
+
+    [Fact]
+    public async Task Test_SendsTheAnnouncementToTheGivenAddressOnly()
+    {
+        var adminJwt = await _fixture.GetAdminJwtAsync();
+        var subject = UniqueSubject("Test send");
+
+        var response = await _fixture.Client.SendAsync(AuthedRequest(HttpMethod.Post, "/api/announcements/test", adminJwt,
+            new { subject, message = "Bonjour", toEmail = "organizer@example.com" }));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var mail = Assert.Single(MailsFor(subject));
+        Assert.Equal("organizer@example.com", mail.To);
+        Assert.Contains("Se désabonner", mail.Html);
+    }
+
+    [Fact]
+    public async Task Test_WhenMailFails_Returns502()
     {
         var adminJwt = await _fixture.GetAdminJwtAsync();
 
         var response = await _fixture.Client.SendAsync(AuthedRequest(HttpMethod.Post, "/api/announcements/test", adminJwt,
-            new { subject = "Test", message = "Bonjour", toEmail = "organizer@example.com" }));
+            new { subject = "Test", message = "Bonjour", toEmail = FakeMailgun.FailingEmail("organizer") }));
 
         Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
-    }
-
-    [Theory]
-    [InlineData("", "Message")]
-    [InlineData("Objet", "")]
-    public async Task Send_WithEmptySubjectOrMessage_Returns400(string subject, string message)
-    {
-        var adminJwt = await _fixture.GetAdminJwtAsync();
-
-        var response = await _fixture.Client.SendAsync(AuthedRequest(HttpMethod.Post, "/api/announcements/send", adminJwt,
-            new { subject, message }));
-
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-    }
-
-    [Fact]
-    public async Task Send_WithTooLongSubject_Returns400()
-    {
-        var adminJwt = await _fixture.GetAdminJwtAsync();
-
-        var response = await _fixture.Client.SendAsync(AuthedRequest(HttpMethod.Post, "/api/announcements/send", adminJwt,
-            new { subject = new string('a', 201), message = "Message" }));
-
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     [Fact]
@@ -141,26 +322,30 @@ public class AnnouncementTests
         var (_, participantJwt) = await _fixture.RegisterAndActivateTeamAsync(
             "AnnForbiddenTeam", ApiTestFixture.UniqueEmail("annforbid1"), ApiTestFixture.UniqueEmail("annforbid2"));
 
-        var recipients = await _fixture.Client.SendAsync(AuthedRequest(HttpMethod.Get, "/api/announcements/recipients", participantJwt));
-        var send = await _fixture.Client.SendAsync(AuthedRequest(HttpMethod.Post, "/api/announcements/send", participantJwt,
-            new { subject = "x", message = "y" }));
-        var test = await _fixture.Client.SendAsync(AuthedRequest(HttpMethod.Post, "/api/announcements/test", participantJwt,
-            new { subject = "x", message = "y", toEmail = "a@example.com" }));
+        var responses = new[]
+        {
+            await _fixture.Client.SendAsync(AuthedRequest(HttpMethod.Get, "/api/announcements/current", participantJwt)),
+            await _fixture.Client.SendAsync(AuthedRequest(HttpMethod.Get, "/api/announcements/preview?batchSize=20", participantJwt)),
+            await _fixture.Client.SendAsync(AuthedRequest(HttpMethod.Post, "/api/announcements/test", participantJwt,
+                new { subject = "x", message = "y", toEmail = "a@example.com" })),
+            await _fixture.Client.SendAsync(AuthedRequest(HttpMethod.Post, "/api/announcements/start", participantJwt,
+                new { subject = "x", message = "y", batchSize = 20 }))
+        };
 
-        Assert.Equal(HttpStatusCode.Forbidden, recipients.StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, send.StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, test.StatusCode);
+        Assert.All(responses, r => Assert.Equal(HttpStatusCode.Forbidden, r.StatusCode));
     }
 
     [Fact]
     public async Task Endpoints_WithoutToken_ReturnUnauthorized()
     {
-        var recipients = await _fixture.Client.GetAsync("/api/announcements/recipients");
-        var send = await _fixture.Client.PostAsJsonAsync("/api/announcements/send", new { subject = "x", message = "y" });
-        var test = await _fixture.Client.PostAsJsonAsync("/api/announcements/test", new { subject = "x", message = "y", toEmail = "a@example.com" });
+        var responses = new[]
+        {
+            await _fixture.Client.GetAsync("/api/announcements/current"),
+            await _fixture.Client.GetAsync("/api/announcements/preview?batchSize=20"),
+            await _fixture.Client.PostAsJsonAsync("/api/announcements/test", new { subject = "x", message = "y", toEmail = "a@example.com" }),
+            await _fixture.Client.PostAsJsonAsync("/api/announcements/start", new { subject = "x", message = "y", batchSize = 20 })
+        };
 
-        Assert.Equal(HttpStatusCode.Unauthorized, recipients.StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, send.StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, test.StatusCode);
+        Assert.All(responses, r => Assert.Equal(HttpStatusCode.Unauthorized, r.StatusCode));
     }
 }
