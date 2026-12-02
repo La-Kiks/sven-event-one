@@ -57,6 +57,14 @@ namespace SportsReservationAPI.Models.Announcement
         // Team the last attempt was made for (no foreign key, see AnnouncementTarget).
         public int TeamId { get; set; }
         public bool Sent { get; set; }
+        // With the activation option: this address got its activation link with this
+        // announcement (combined email, or the usual activation email alone when the
+        // announcement had already reached it for another team, issue #43), or no link
+        // could be prepared for it. Participant 1 of a pending team whose address is
+        // sent but not handled still needs the activation email.
+        public bool ActivationHandled { get; set; }
+        // Last failure of the announcement email, or of the activation email when the
+        // announcement itself was sent.
         public string? LastError { get; set; }
         public DateTime LastAttemptAt { get; set; }
     }
