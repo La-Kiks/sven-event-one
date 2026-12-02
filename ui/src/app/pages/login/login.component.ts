@@ -40,6 +40,8 @@ export class LoginComponent {
         this.isLoading = false;
         if (err.status === 401) {
           this.errorMessage = err.error?.error ?? 'Email ou mot de passe incorrect.';
+        } else if (err.status === 400) {
+          this.errorMessage = err.error?.error ?? 'Merci de remplir tous les champs.';
         } else if (err.status === 429) {
           this.errorMessage = err.error?.error ?? 'Trop de tentatives de connexion. Réessayez dans 15 minutes.';
         } else {

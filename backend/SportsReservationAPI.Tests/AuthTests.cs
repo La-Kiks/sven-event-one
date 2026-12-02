@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
 
@@ -182,6 +183,8 @@ public class AuthTests
         var response = await _fixture.Client.PostAsJsonAsync("/api/auth/activate", new { token = user.VerificationToken, password = "short" });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Le mot de passe doit contenir au moins 8 caractères.", body.GetProperty("error").GetString());
     }
 
     [Fact]

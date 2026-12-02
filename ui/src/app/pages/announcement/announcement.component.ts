@@ -56,9 +56,10 @@ export class AnnouncementComponent {
       },
       error: (err) => {
         this.isSendingTest = false;
-        this.testError = err.status === 400
-          ? 'Vérifiez l\'adresse email, l\'objet et le message.'
-          : (err.error?.error ?? "L'email de test n'a pas pu être envoyé.");
+        this.testError = err.error?.error
+          ?? (err.status === 400
+            ? 'Vérifiez l\'adresse email, l\'objet et le message.'
+            : "L'email de test n'a pas pu être envoyé.");
       }
     });
   }
@@ -100,10 +101,13 @@ export class AnnouncementComponent {
         this.showConfirm = false;
         this.result = res;
       },
-      error: () => {
+      error: (err) => {
         this.isSending = false;
         this.showConfirm = false;
-        this.sendError = "L'envoi a échoué. Vérifiez les logs avant de réessayer : une partie des emails a pu partir.";
+        // A 400 is a validation rejection: nothing was sent, so show its reason.
+        this.sendError = err.status === 400 && err.error?.error
+          ? err.error.error
+          : "L'envoi a échoué. Vérifiez les logs avant de réessayer : une partie des emails a pu partir.";
       }
     });
   }

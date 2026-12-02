@@ -29,9 +29,6 @@ namespace SportsReservationAPI.Controllers
         [HttpPost("test")]
         public async Task<IActionResult> SendTest([FromBody] TestAnnouncementDto dto)
         {
-            if (!ModelState.IsValid)
-                return BadRequest(ModelState);
-
             var sent = await _announcementService.SendTestAsync(dto.ToEmail, dto.Subject, dto.Message);
             if (!sent)
                 return StatusCode(StatusCodes.Status502BadGateway,
@@ -43,9 +40,6 @@ namespace SportsReservationAPI.Controllers
         [HttpPost("send")]
         public async Task<IActionResult> SendToAll([FromBody] AnnouncementDto dto)
         {
-            if (!ModelState.IsValid)
-                return BadRequest(ModelState);
-
             var result = await _announcementService.SendToAllAsync(dto.Subject, dto.Message);
             return Ok(result);
         }

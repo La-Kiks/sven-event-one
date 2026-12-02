@@ -7,8 +7,8 @@ namespace SportsReservationAPI.Models.User
         public ForgotPasswordDtoValidator()
         {
             RuleFor(x => x.Email)
-                .NotEmpty().WithMessage("Email is required.")
-                .EmailAddress().WithMessage("A valid email is required.");
+                .NotEmpty().WithMessage("L'adresse email est obligatoire.")
+                .EmailAddress().WithMessage("L'adresse email n'est pas valide.");
         }
     }
 }

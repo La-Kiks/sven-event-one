@@ -66,9 +66,6 @@ namespace SportsReservationAPI.Controllers
         [HttpPost("activate")]
         public async Task<IActionResult> Activate([FromBody] ActivateAccountDto dto)
         {
-            if (!ModelState.IsValid)
-                return BadRequest(ModelState);
-
             try
             {
                 var user = await _userService.VerifyAndSetPasswordAsync(dto.Token, dto.Password);
@@ -96,9 +93,6 @@ namespace SportsReservationAPI.Controllers
         [HttpPost("forgot-password")]
         public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordDto dto)
         {
-            if (!ModelState.IsValid)
-                return BadRequest(ModelState);
-
             try
             {
                 await _userService.RequestPasswordResetAsync(dto.Email, HttpContext.Connection.RemoteIpAddress?.ToString());

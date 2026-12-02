@@ -59,6 +59,19 @@ public class PasswordResetTests
         Assert.Equal("Si un compte existe pour cet email, un lien a été envoyé.", body.GetProperty("message").GetString());
     }
 
+    // Rejected by model validation before the action runs, so it never reaches
+    // the rate limiter and does not count against the budget above.
+    [Fact]
+    public async Task ForgotPassword_WithInvalidEmail_ReturnsFrenchErrorBody()
+    {
+        var response = await _fixture.Client.PostAsJsonAsync("/api/auth/forgot-password", new { email = "not-an-email" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("L'adresse email n'est pas valide.", body.GetProperty("error").GetString());
+        Assert.False(body.TryGetProperty("title", out _), "validation errors must not use the problem-details shape");
+    }
+
     [Fact]
     public async Task ForgotPassword_CalledTwiceQuicklyForSameEmail_OnlyRegeneratesTokenOnce()
     {
