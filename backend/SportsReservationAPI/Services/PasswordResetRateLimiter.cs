@@ -46,21 +46,36 @@ namespace SportsReservationAPI.Services
             }
         }
 
-        public bool TryRegisterGlobalRequest()
+        // Global daily cap on resets actually issued (rolling 24h). Split into a
+        // check and a record so that requests that issue nothing (unknown email,
+        // no team, cooldown) never consume the cap: the flow checks up front and
+        // records only when it regenerates a token.
+        public bool IsGlobalCapReached()
         {
             var now = _now();
 
             lock (_globalRequests)
             {
-                while (_globalRequests.TryPeek(out var oldest) && now - oldest > TimeSpan.FromHours(24))
-                    _globalRequests.TryDequeue(out _);
-
-                if (_globalRequests.Count >= _maxGlobalPerDay)
-                    return false;
-
-                _globalRequests.Enqueue(now);
-                return true;
+                PruneGlobal(now);
+                return _globalRequests.Count >= _maxGlobalPerDay;
             }
+        }
+
+        public void RecordGlobalReset()
+        {
+            var now = _now();
+
+            lock (_globalRequests)
+            {
+                PruneGlobal(now);
+                _globalRequests.Enqueue(now);
+            }
+        }
+
+        private void PruneGlobal(DateTime now)
+        {
+            while (_globalRequests.TryPeek(out var oldest) && now - oldest > TimeSpan.FromHours(24))
+                _globalRequests.TryDequeue(out _);
         }
 
         public bool IsEmailInCooldown(string email)

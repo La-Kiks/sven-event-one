@@ -51,27 +51,46 @@ public class PasswordResetRateLimiterTests
     }
 
     [Fact]
-    public void TryRegisterGlobalRequest_OverLimit_ReturnsFalse()
+    public void IsGlobalCapReached_BeforeAnyReset_ReturnsFalse()
     {
         var limiter = new PasswordResetRateLimiter(maxGlobalPerDay: 2);
 
-        Assert.True(limiter.TryRegisterGlobalRequest());
-        Assert.True(limiter.TryRegisterGlobalRequest());
-        Assert.False(limiter.TryRegisterGlobalRequest());
+        Assert.False(limiter.IsGlobalCapReached());
     }
 
     [Fact]
-    public void TryRegisterGlobalRequest_AfterWindowExpires_AllowsAgain()
+    public void IsGlobalCapReached_CheckingDoesNotConsumeTheCap()
+    {
+        var limiter = new PasswordResetRateLimiter(maxGlobalPerDay: 1);
+
+        for (var i = 0; i < 5; i++)
+            Assert.False(limiter.IsGlobalCapReached());
+    }
+
+    [Fact]
+    public void IsGlobalCapReached_AfterRecordingCapResets_ReturnsTrue()
+    {
+        var limiter = new PasswordResetRateLimiter(maxGlobalPerDay: 2);
+
+        limiter.RecordGlobalReset();
+        Assert.False(limiter.IsGlobalCapReached());
+
+        limiter.RecordGlobalReset();
+        Assert.True(limiter.IsGlobalCapReached());
+    }
+
+    [Fact]
+    public void IsGlobalCapReached_AfterWindowExpires_ReturnsFalse()
     {
         var now = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
         var limiter = new PasswordResetRateLimiter(maxGlobalPerDay: 1, now: () => now);
 
-        Assert.True(limiter.TryRegisterGlobalRequest());
-        Assert.False(limiter.TryRegisterGlobalRequest());
+        limiter.RecordGlobalReset();
+        Assert.True(limiter.IsGlobalCapReached());
 
         now = now.AddHours(24).AddMinutes(1);
 
-        Assert.True(limiter.TryRegisterGlobalRequest());
+        Assert.False(limiter.IsGlobalCapReached());
     }
 
     [Fact]
