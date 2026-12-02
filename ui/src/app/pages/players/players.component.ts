@@ -1,24 +1,11 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { HttpClient } from '@angular/common/http';
+import { PlayerService } from '../../services/player.service';
+import { PlayerListItem as Player } from '../../models/player-list-item';
 import { AuthService } from '../../services/auth/auth.service';
-import { environment } from '../../core/runtime-env';
 import { CATEGORY_LABELS } from '../../models/category';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
-
-interface Player {
-  id: number;
-  firstName: string;
-  lastName: string;
-  email: string;
-  phoneNumber: string;
-  category: string;
-  outfit: string;
-  volunteer: boolean;
-  teamId: number;
-  teamName: string;
-}
 
 type SortField = 'lastName' | 'email' | 'phoneNumber' | 'category' | 'volunteer' | 'teamName';
 type SortDir = 'asc' | 'desc';
@@ -47,7 +34,7 @@ export class PlayersComponent implements OnInit {
   categoryFilter = 'all';
 
   constructor(
-    private http: HttpClient,
+    private playerService: PlayerService,
     public authService: AuthService,
     private router: Router,
     private route: ActivatedRoute
@@ -66,7 +53,7 @@ export class PlayersComponent implements OnInit {
     this.sortField = (params.get('tri') as SortField) ?? 'lastName';
     this.sortDir = (params.get('ordre') as SortDir) ?? 'asc';
 
-    this.http.get<Player[]>(`${environment.apiUrl}/api/Players`).subscribe({
+    this.playerService.getAll().subscribe({
       next: (data) => {
         this.players = data;
         this.applyFilters();

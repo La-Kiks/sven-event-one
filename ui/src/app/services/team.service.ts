@@ -6,6 +6,7 @@ import { environment } from "../core/runtime-env";
 import { CreateTeamWithPlayersRequest, UpdateTeamWithPlayersRequest } from '../models/create-team-request';
 import { CreateTeamResponse } from '../models/create-team-response';
 import { TeamDto } from '../models/team-dto';
+import { BulkAccountResult } from '../models/bulk-account-result';
 
 @Injectable({
     providedIn: 'root'
@@ -31,7 +32,27 @@ export class TeamService {
         return this.http.put(`${this.apiUrl}/my-team`, payload);
     }
 
+    getAll(): Observable<TeamDto[]> {
+        return this.http.get<TeamDto[]>(`${this.apiUrl}/teams`);
+    }
+
+    getById(teamId: number): Observable<TeamDto> {
+        return this.http.get<TeamDto>(`${this.apiUrl}/${teamId}`);
+    }
+
+    deleteTeam(teamId: number): Observable<unknown> {
+        return this.http.delete(`${this.apiUrl}/${teamId}`);
+    }
+
+    setPaymentStatus(teamId: number, isPaid: boolean): Observable<unknown> {
+        return this.http.patch(`${this.apiUrl}/${teamId}/payment`, { isPaid });
+    }
+
     createAccount(teamId: number): Observable<unknown> {
         return this.http.post(`${this.apiUrl}/${teamId}/create-account`, {});
+    }
+
+    createAccountsBulk(): Observable<BulkAccountResult[]> {
+        return this.http.post<BulkAccountResult[]>(`${this.apiUrl}/create-account-bulk`, {});
     }
 }
