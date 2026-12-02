@@ -1,8 +1,7 @@
 @use "variables" as *;
 
-$text-secondary: rgba(255, 255, 255, 0.75);
-$border: rgba(255, 255, 255, 0.1);
-$gutter: clamp(1rem, 4vw, 3rem);
+// Legal body copy is deliberately lighter than the shared $text-secondary (0.55).
+$legal-text: rgba(255, 255, 255, 0.75);
 
 :host {
   display: block;
@@ -14,7 +13,7 @@ $gutter: clamp(1rem, 4vw, 3rem);
   min-height: 100vh;
   padding: 3rem $gutter 4rem;
   font-family: $font-body;
-  color: $text-secondary;
+  color: $legal-text;
   box-sizing: border-box;
 }
 
