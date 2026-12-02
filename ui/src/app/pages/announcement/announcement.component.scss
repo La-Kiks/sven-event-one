@@ -259,22 +259,132 @@
   color: #f87171;
 }
 
-// ── Confirm + result (same look as the bulk activation confirm on /teams) ─────
-.delete-confirm,
-.result {
-  margin-top: 1.2rem;
-  padding: 1.5rem;
+// ── Batch size + preview ─────────────────────────────────────────────────────
+.field--inline {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.8rem;
+  margin-bottom: 0.6rem;
+}
+
+.field__number {
+  width: 6rem;
+}
+
+.preview {
+  font-size: 0.9rem;
+  color: rgba(255, 255, 255, 0.7);
+  margin: 1rem 0 1.2rem;
+  line-height: 1.5;
+
+  strong {
+    color: #ffffff;
+  }
+}
+
+.retry-btn {
+  margin-top: 0.8rem;
+}
+
+// ── Progress view ────────────────────────────────────────────────────────────
+.progress-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6rem;
+
+  .panel__title {
+    margin: 0;
+  }
+}
+
+// Same shape as the payment badge on /teams.
+.status-badge {
+  font-size: 0.7rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 0.2rem 0.6rem;
+  border-radius: 2px;
+  background: rgba(255, 237, 0, 0.12);
+  color: $main-color;
+  border: 1px solid rgba(255, 237, 0, 0.3);
+}
+
+.stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem 3rem;
+  margin: 1.5rem 0;
+}
+
+.stat {
+  dt {
+    font-size: 0.75rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.4);
+    margin-bottom: 0.3rem;
+  }
+
+  dd {
+    margin: 0;
+    font-size: 0.95rem;
+    color: rgba(255, 255, 255, 0.7);
+
+    strong {
+      font-family: $font-title;
+      font-size: 1.4rem;
+      color: #ffffff;
+    }
+  }
+}
+
+.progress-bar {
+  height: 6px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.progress-bar__fill {
+  display: block;
+  height: 100%;
+  background: $main-color;
+  transition: width 0.3s ease;
+}
+
+.meta {
+  font-size: 0.82rem;
+  color: rgba(255, 255, 255, 0.4);
+  margin: 1rem 0 0;
+}
+
+.locked-subject {
+  font-weight: 600;
+  margin: 1rem 0 0.6rem;
+}
+
+.locked-message {
+  white-space: pre-wrap;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.7);
+  margin: 0;
+  padding: 1rem;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.07);
   border-radius: 0.25em;
 }
 
+// ── Confirm (same look as the bulk activation confirm on /teams) ─────────────
 .delete-confirm {
+  margin-top: 1.2rem;
+  padding: 1.5rem;
+  border-radius: 0.25em;
   background: rgba(220, 38, 38, 0.05);
   border: 1px solid rgba(220, 38, 38, 0.3);
-}
-
-.result {
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 .confirm-text {
@@ -328,7 +438,7 @@
 }
 
 .failures {
-  margin: 0;
+  margin: 0.8rem 0 0;
   padding-left: 1.2rem;
   font-size: 0.85rem;
   color: #f87171;

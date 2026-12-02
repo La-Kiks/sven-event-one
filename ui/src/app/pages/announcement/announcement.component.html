@@ -19,72 +19,153 @@
     <main class="content">
         <div class="page-title">
             <h1>Annonce</h1>
-            <span class="count">Email à tous les participants inscrits</span>
+            <span class="count">Email à tous les participants inscrits, envoyé par lots d'équipes</span>
         </div>
 
-        <section class="panel">
-            <label class="field">
-                <span class="field__label">Objet</span>
-                <input class="field__input" type="text" [(ngModel)]="subject" [maxlength]="maxSubjectLength"
-                    placeholder="Hyrox Police 54 : nouvelle date de l'événement" />
-            </label>
+        <p class="feedback" role="status" *ngIf="isLoadingCurrent">Chargement...</p>
 
-            <label class="field">
-                <span class="field__label">Message</span>
-                <textarea class="field__input field__textarea" rows="12" [(ngModel)]="message"
-                    [maxlength]="maxMessageLength"></textarea>
-                <span class="field__hint">
-                    Le message commence automatiquement par « Bonjour &#123;prénom&#125;, ».
-                    Laissez une ligne vide entre deux paragraphes.
-                    {{ message.length }} / {{ maxMessageLength }}
-                </span>
-            </label>
+        <section class="panel" *ngIf="loadError">
+            <p class="feedback feedback--error" role="alert">{{ loadError }}</p>
+            <button class="secondary-btn retry-btn" (click)="loadCurrent()">Réessayer</button>
         </section>
 
-        <section class="panel">
-            <h2 class="panel__title">1. Envoyer un test</h2>
-            <div class="test-row">
-                <input class="field__input" type="email" [(ngModel)]="testEmail" placeholder="votre.email@exemple.fr" aria-label="Adresse email pour le test" />
-                <button class="secondary-btn" (click)="sendTest()"
-                    [disabled]="!canSend || !testEmail.trim() || isSendingTest || isSending">
-                    {{ isSendingTest ? 'Envoi...' : 'Envoyer un test' }}
-                </button>
-            </div>
-            <p class="feedback feedback--ok" role="status" *ngIf="testSuccess">{{ testSuccess }}</p>
-            <p class="feedback feedback--error" role="alert" *ngIf="testError">{{ testError }}</p>
-        </section>
+        <!-- ── Progress of the announcement in progress ─────────────────────── -->
+        <ng-container *ngIf="!isLoadingCurrent && !loadError && current">
+            <section class="panel">
+                <div class="progress-head">
+                    <h2 class="panel__title">Annonce en cours</h2>
+                    <span class="status-badge">En cours d'envoi</span>
+                </div>
 
-        <section class="panel">
-            <h2 class="panel__title">2. Envoyer à tous les participants</h2>
-            <button class="primary-btn" (click)="openConfirm()"
-                [disabled]="!canSend || isLoadingCount || isSending || showConfirm">
-                {{ isLoadingCount ? 'Chargement...' : 'Envoyer à tous les participants' }}
-            </button>
-            <p class="feedback feedback--error" role="alert" *ngIf="sendError && !showConfirm">{{ sendError }}</p>
+                <dl class="stats">
+                    <div class="stat">
+                        <dt>Lot</dt>
+                        <dd><strong>{{ current.batchesSent }}</strong> sur {{ current.totalBatches }}</dd>
+                    </div>
+                    <div class="stat">
+                        <dt>Équipes atteintes</dt>
+                        <dd><strong>{{ current.teamsReached }}</strong> sur {{ current.teamsTotal }}</dd>
+                    </div>
+                    <div class="stat">
+                        <dt>Taille des lots</dt>
+                        <dd><strong>{{ current.batchSize }}</strong> équipe(s)</dd>
+                    </div>
+                </dl>
 
-            <div class="delete-confirm" *ngIf="showConfirm">
-                <p class="confirm-text">
-                    <strong>{{ recipientCount }}</strong> participant(s) vont recevoir cet email.
-                    Cet envoi est définitif. Continuer ?
+                <div class="progress-bar" role="progressbar" aria-label="Équipes atteintes"
+                    [attr.aria-valuenow]="current.teamsReached" aria-valuemin="0"
+                    [attr.aria-valuemax]="current.teamsTotal">
+                    <span class="progress-bar__fill" [style.width.%]="reachedPercent"></span>
+                </div>
+
+                <p class="meta">
+                    Démarrée le {{ formatDate(current.startedAt) }}<ng-container *ngIf="current.lastBatchAt">,
+                        dernier lot envoyé le {{ formatDate(current.lastBatchAt) }}</ng-container>
+                    (heure de Paris).
                 </p>
-                <div class="confirm-error" role="alert" *ngIf="sendError">{{ sendError }}</div>
-                <div class="confirm-actions">
-                    <button class="confirm-cancel-btn" (click)="cancelConfirm()" [disabled]="isSending">Annuler</button>
-                    <button class="confirm-delete-btn" (click)="sendToAll()" [disabled]="isSending">
-                        {{ isSending ? "Envoi en cours (jusqu'à 1 minute)..." : "Confirmer l'envoi" }}
+            </section>
+
+            <section class="panel">
+                <h2 class="panel__title">Adresses en échec</h2>
+                <p class="field__hint" *ngIf="current.failures.length === 0">Aucun échec pour l'instant.</p>
+                <ng-container *ngIf="current.failures.length > 0">
+                    <p class="field__hint">Ces adresses seront retentées en priorité au prochain lot.</p>
+                    <ul class="failures">
+                        <li *ngFor="let f of current.failures">
+                            {{ f.email }} ({{ f.teamName }}) : {{ f.error }}
+                        </li>
+                    </ul>
+                </ng-container>
+            </section>
+
+            <section class="panel">
+                <h2 class="panel__title">Message envoyé</h2>
+                <p class="field__hint">Le texte ne peut plus être modifié une fois l'annonce démarrée.</p>
+                <p class="locked-subject">{{ current.subject }}</p>
+                <p class="locked-message">{{ current.message }}</p>
+            </section>
+        </ng-container>
+
+        <!-- ── Composer ────────────────────────────────────────────────────── -->
+        <ng-container *ngIf="!isLoadingCurrent && !loadError && !current">
+            <section class="panel">
+                <label class="field">
+                    <span class="field__label">Objet</span>
+                    <input class="field__input" type="text" [(ngModel)]="subject" [maxlength]="maxSubjectLength"
+                        placeholder="Hyrox Police 54 : nouvelle date de l'événement" />
+                </label>
+
+                <label class="field">
+                    <span class="field__label">Message</span>
+                    <textarea class="field__input field__textarea" rows="12" [(ngModel)]="message"
+                        [maxlength]="maxMessageLength"></textarea>
+                    <span class="field__hint">
+                        Le message commence automatiquement par « Bonjour &#123;prénom&#125;, ».
+                        Laissez une ligne vide entre deux paragraphes.
+                        {{ message.length }} / {{ maxMessageLength }}
+                    </span>
+                </label>
+            </section>
+
+            <section class="panel">
+                <h2 class="panel__title">1. Envoyer un test</h2>
+                <div class="test-row">
+                    <input class="field__input" type="email" [(ngModel)]="testEmail" placeholder="votre.email@exemple.fr"
+                        aria-label="Adresse email pour le test" />
+                    <button class="secondary-btn" (click)="sendTest()"
+                        [disabled]="!canSend || !testEmail.trim() || isSendingTest || isStarting">
+                        {{ isSendingTest ? 'Envoi...' : 'Envoyer un test' }}
                     </button>
                 </div>
-            </div>
+                <p class="feedback feedback--ok" role="status" *ngIf="testSuccess">{{ testSuccess }}</p>
+                <p class="feedback feedback--error" role="alert" *ngIf="testError">{{ testError }}</p>
+            </section>
 
-            <div class="result" *ngIf="result">
-                <p class="confirm-text">
-                    <strong>{{ result.sent }}</strong> envoyé(s), <strong>{{ result.failed }}</strong> échec(s)
-                    sur {{ result.total }}.
+            <section class="panel">
+                <h2 class="panel__title">2. Démarrer l'envoi par lots</h2>
+                <label class="field field--inline">
+                    <span class="field__label">Équipes par lot</span>
+                    <input class="field__input field__number" type="number" [(ngModel)]="batchSize"
+                        (ngModelChange)="onBatchSizeChange()" [min]="minBatchSize" [max]="maxBatchSize" step="1"
+                        [disabled]="isStarting" />
+                </label>
+                <p class="field__hint">
+                    Un lot part au démarrage, puis un lot par jour. Gardez de la marge sous la limite
+                    quotidienne de Mailgun pour les inscriptions et les mots de passe oubliés.
                 </p>
-                <ul class="failures" *ngIf="result.failed > 0">
-                    <li *ngFor="let f of result.failures">{{ f.email }} : {{ f.error }}</li>
-                </ul>
-            </div>
-        </section>
+                <p class="feedback feedback--error" role="alert" *ngIf="!isBatchSizeValid">
+                    La taille des lots doit être comprise entre {{ minBatchSize }} et {{ maxBatchSize }} équipes.
+                </p>
+                <p class="preview" role="status" *ngIf="isBatchSizeValid && preview">
+                    <strong>{{ preview.teams }}</strong> équipe(s), <strong>{{ preview.addresses }}</strong> adresse(s)
+                    distincte(s), <strong>{{ preview.batches }}</strong> lot(s), soit
+                    <strong>{{ preview.batches }}</strong> jour(s) d'envoi.
+                </p>
+                <p class="feedback feedback--error" role="alert" *ngIf="previewError">{{ previewError }}</p>
+
+                <button class="primary-btn" (click)="openConfirm()"
+                    [disabled]="!canSend || !isBatchSizeValid || isLoadingConfirm || isStarting || !!confirmPreview">
+                    {{ isLoadingConfirm ? 'Chargement...' : "Démarrer l'annonce" }}
+                </button>
+                <p class="feedback feedback--error" role="alert" *ngIf="startError && !confirmPreview">{{ startError }}</p>
+
+                <div class="delete-confirm" *ngIf="confirmPreview">
+                    <p class="confirm-text">
+                        <strong>{{ confirmPreview.teams }}</strong> équipe(s) et
+                        <strong>{{ confirmPreview.addresses }}</strong> adresse(s) vont recevoir cette annonce en
+                        <strong>{{ confirmPreview.batches }}</strong> lot(s) de {{ batchSize }} équipe(s), soit
+                        <strong>{{ confirmPreview.batches }}</strong> jour(s). Le premier lot part maintenant et le
+                        texte ne pourra plus être modifié. Continuer ?
+                    </p>
+                    <div class="confirm-error" role="alert" *ngIf="startError">{{ startError }}</div>
+                    <div class="confirm-actions">
+                        <button class="confirm-cancel-btn" (click)="cancelConfirm()" [disabled]="isStarting">Annuler</button>
+                        <button class="confirm-delete-btn" (click)="start()" [disabled]="isStarting">
+                            {{ isStarting ? 'Envoi du premier lot...' : "Confirmer et envoyer le premier lot" }}
+                        </button>
+                    </div>
+                </div>
+            </section>
+        </ng-container>
     </main>
 </div>
