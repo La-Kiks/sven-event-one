@@ -34,7 +34,9 @@ if (string.IsNullOrWhiteSpace(apiSettings?.FrontendBaseUrl))
 
 var frontendBaseUrl = apiSettings?.FrontendBaseUrl;
 
-builder.Services.AddControllers();
+builder.Services.AddControllers()
+    .ConfigureApiBehaviorOptions(options =>
+        options.InvalidModelStateResponseFactory = ValidationErrorResponse.Create);
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
 {
@@ -77,8 +79,14 @@ builder.Services.AddDbContext<ReservationContext>(options =>
     ));
 
 // Validation
-builder.Services.AddFluentValidationAutoValidation();
+// FluentValidation is the only validation source: DataAnnotations (including the
+// implicit [Required] on non-nullable properties) would add English messages.
+builder.Services.AddFluentValidationAutoValidation(config =>
+    config.DisableDataAnnotationsValidation = true);
 builder.Services.AddValidatorsFromAssemblyContaining<CreateTeamDtoValidator>();
+// Safety net for a rule added later without .WithMessage(): FluentValidation's
+// built-in messages then come out in French rather than English.
+ValidatorOptions.Global.LanguageManager.Culture = new System.Globalization.CultureInfo("fr");
 
 // Services
 builder.Services.AddScoped<PlayerService>();

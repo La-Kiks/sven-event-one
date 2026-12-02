@@ -7,11 +7,11 @@ namespace SportsReservationAPI.Models.Announcement
         public AnnouncementDtoValidator()
         {
             RuleFor(x => x.Subject)
-                .NotEmpty().WithMessage("Subject is required.")
-                .MaximumLength(200).WithMessage("Subject must be 200 characters or fewer.");
+                .NotEmpty().WithMessage("L'objet est obligatoire.")
+                .MaximumLength(200).WithMessage("L'objet ne doit pas dépasser 200 caractères.");
             RuleFor(x => x.Message)
-                .NotEmpty().WithMessage("Message is required.")
-                .MaximumLength(10000).WithMessage("Message must be 10000 characters or fewer.");
+                .NotEmpty().WithMessage("Le message est obligatoire.")
+                .MaximumLength(10000).WithMessage("Le message ne doit pas dépasser 10 000 caractères.");
         }
     }
 }

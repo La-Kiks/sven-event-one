@@ -29,12 +29,6 @@ namespace SportsReservationAPI.Controllers
         [HttpPost("create-team")]
         public async Task<IActionResult> CreateTeamWithPlayers([FromBody] CreateTeamWithPlayersDto dto)
         {
-            // Fluent validation
-            if (!ModelState.IsValid)
-            {
-                return BadRequest(ModelState);
-            }
-
             // Hard limit — blocks direct API calls too
             var count = await _teamService.GetTeamCountAsync();
             if (count >= MaxTeams)
@@ -178,9 +172,6 @@ namespace SportsReservationAPI.Controllers
         [Authorize(Roles = UserRoles.User)]
         public async Task<IActionResult> UpdateMyTeam([FromBody] UpdateTeamWithPlayersDto dto)
         {
-            if (!ModelState.IsValid)
-                return BadRequest(ModelState);
-
             var userId = GetCurrentUserId();
             if (userId == null) return Unauthorized();
 

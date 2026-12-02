@@ -16,16 +16,16 @@ namespace SportsReservationAPI.Models.Team
         public CreateTeamDtoValidator()
         {
             RuleFor(t => t.TeamName)
-                .NotEmpty().WithMessage("Team name is required.")
-                .MaximumLength(100).WithMessage("Team name cannot exceed 100 characters.");
+                .NotEmpty().WithMessage("Le nom d'équipe est obligatoire.")
+                .MaximumLength(100).WithMessage("Le nom d'équipe ne doit pas dépasser 100 caractères.");
             RuleFor(t => t.Version)
-                .NotEmpty().WithMessage("Version is required.")
-                .MaximumLength(50).WithMessage("Version cannot exceed 50 characters.")
-                .Must(ValidVersions.Contains).WithMessage("Version must be one of: short, long.");
+                .NotEmpty().WithMessage("La version est obligatoire.")
+                .MaximumLength(50).WithMessage("La version ne doit pas dépasser 50 caractères.")
+                .Must(ValidVersions.Contains).WithMessage("La version choisie n'est pas valide.");
             RuleFor(t => t.Administration)
-                .NotEmpty().WithMessage("Administration is required.")
+                .NotEmpty().WithMessage("L'administration est obligatoire.")
                 .Must(ValidAdministrations.Contains).WithMessage(
-                    "Administration must be one of: none, gendarmerie, militaire, penitancier, municipale, nationale, pompier.");
+                    "L'administration choisie n'est pas valide.");
         }
     }
 }

@@ -7,11 +7,11 @@ namespace SportsReservationAPI.Models.User
         public ActivateAccountDtoValidator()
         {
             RuleFor(x => x.Token)
-                .NotEmpty().WithMessage("Token is required.");
+                .NotEmpty().WithMessage("Ce lien d'activation est invalide ou incomplet.");
 
             RuleFor(x => x.Password)
-                .NotEmpty().WithMessage("Password is required.")
-                .MinimumLength(8).WithMessage("Password must be at least 8 characters long.");
+                .NotEmpty().WithMessage("Le mot de passe est obligatoire.")
+                .MinimumLength(8).WithMessage("Le mot de passe doit contenir au moins 8 caractères.");
         }
     }
 }

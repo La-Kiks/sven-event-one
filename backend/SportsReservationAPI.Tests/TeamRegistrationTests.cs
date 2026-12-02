@@ -52,6 +52,48 @@ public class TeamRegistrationTests
     }
 
     [Fact]
+    public async Task CreateTeam_WithInvalidEmail_ReturnsFrenchErrorBody()
+    {
+        var response = await _fixture.Client.PostAsJsonAsync("/api/teams/create-team", new
+        {
+            teamDto = new { teamName = "InvalidEmailTeam", version = "short", administration = "none" },
+            playerDtos = new[]
+            {
+                new { firstName = "Alice", lastName = "Test", email = ApiTestFixture.UniqueEmail("bademail1"), phoneNumber = "+33612345678", category = "woman", outfit = "no", volunteer = false, acceptMails = true },
+                new { firstName = "Bob", lastName = "Test", email = "not-an-email", phoneNumber = "+33612345679", category = "man", outfit = "no", volunteer = false, acceptMails = true }
+            }
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("L'adresse email n'est pas valide.", body.GetProperty("error").GetString());
+        Assert.False(body.TryGetProperty("title", out _), "validation errors must not use the problem-details shape");
+    }
+
+    [Fact]
+    public async Task CreateTeam_WithMalformedJson_ReturnsGenericFrenchError()
+    {
+        // Each case would make System.Text.Json or the model binder fail before
+        // the validators run; none of their English text may reach the client.
+        var malformedBodies = new[]
+        {
+            """{"teamDto":{"teamName":"X","version":"short","administration":"none"},"playerDtos":[{"volunteer":"oui"}]}""",
+            """{"teamDto": """,
+            "",
+        };
+
+        foreach (var raw in malformedBodies)
+        {
+            var response = await _fixture.Client.PostAsync("/api/teams/create-team",
+                new StringContent(raw, System.Text.Encoding.UTF8, "application/json"));
+
+            Assert.True(HttpStatusCode.BadRequest == response.StatusCode, $"{raw}: expected 400, got {(int)response.StatusCode}");
+            var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal("La requête est invalide. Vérifiez les informations saisies et réessayez.", body.GetProperty("error").GetString());
+        }
+    }
+
+    [Fact]
     public async Task CreateTeam_WithDuplicateParticipant1Email_ReturnsBadRequest()
     {
         var sharedEmail = ApiTestFixture.UniqueEmail("dup");

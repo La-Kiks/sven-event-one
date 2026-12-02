@@ -16,11 +16,11 @@ namespace SportsReservationAPI.Models.Team
         public CreateTeamWithPlayersDtoValidator()
         {
             RuleFor(t => t.TeamDto)
-                .NotNull().WithMessage("Team details are required.")
+                .NotNull().WithMessage("Les informations de l'équipe sont obligatoires.")
                 .SetValidator(new CreateTeamDtoValidator());
 
             RuleFor(t => t.PlayerDtos)
-                .NotNull().WithMessage("Player details are required.");
+                .NotNull().WithMessage("Les informations des participants sont obligatoires.");
 
             RuleForEach(t => t.PlayerDtos).SetValidator(new CreatePlayerDtoValidator());
         }

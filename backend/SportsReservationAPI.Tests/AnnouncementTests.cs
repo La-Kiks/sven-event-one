@@ -131,6 +131,8 @@ public class AnnouncementTests
             new { subject = "Test", message = "Bonjour", toEmail = "not-an-email" }));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("L'adresse email n'est pas valide.", body.GetProperty("error").GetString());
     }
 
     [Fact]

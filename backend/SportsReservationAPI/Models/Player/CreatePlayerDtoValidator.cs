@@ -14,34 +14,34 @@ namespace SportsReservationAPI.Models.Player
         public CreatePlayerDtoValidator()
         {
             RuleFor(p => p.FirstName)
-                .NotEmpty().WithMessage("First name is required.")
-                .MaximumLength(50).WithMessage("First name cannot exceed 50 characters.");
+                .NotEmpty().WithMessage("Le prénom est obligatoire.")
+                .MaximumLength(50).WithMessage("Le prénom ne doit pas dépasser 50 caractères.");
 
             RuleFor(p => p.LastName)
-                .NotEmpty().WithMessage("Last name is required.")
-                .MaximumLength(50).WithMessage("Last name cannot exceed 50 characters.");
+                .NotEmpty().WithMessage("Le nom est obligatoire.")
+                .MaximumLength(50).WithMessage("Le nom ne doit pas dépasser 50 caractères.");
 
            RuleFor(p => p.Email)
-                .NotEmpty().WithMessage("Email is required.")
-                .EmailAddress().WithMessage("A valid email is required.");
+                .NotEmpty().WithMessage("L'adresse email est obligatoire.")
+                .EmailAddress().WithMessage("L'adresse email n'est pas valide.");
 
             RuleFor(p => p.PhoneNumber)
-                .NotEmpty().WithMessage("Phone number is required.")
-                .Matches(@"^\+?[1-9]\d{1,14}$").WithMessage("A valid phone number is required.");
+                .NotEmpty().WithMessage("Le numéro de téléphone est obligatoire.")
+                .Matches(@"^\+?[1-9]\d{1,14}$").WithMessage("Le numéro de téléphone n'est pas valide.");
 
             RuleFor(p => p.Category)
-                .NotEmpty().WithMessage("Category is required.")
-                .Must(Categories.All.Contains).WithMessage("Category must be one of: man, woman, mixt.");
+                .NotEmpty().WithMessage("La catégorie est obligatoire.")
+                .Must(Categories.All.Contains).WithMessage("La catégorie choisie n'est pas valide.");
 
             RuleFor(p => p.Outfit)
-                .NotEmpty().WithMessage("Outfit is required.")
-                .Must(ValidOutfits.Contains).WithMessage("Outfit must be one of: yes, lend, no.");
+                .NotEmpty().WithMessage("Le choix de tenue est obligatoire.")
+                .Must(ValidOutfits.Contains).WithMessage("Le choix de tenue n'est pas valide.");
 
             RuleFor(p => p.Volunteer)
-                .NotNull().WithMessage("Volunteer field must be specified.");
+                .NotNull().WithMessage("Veuillez indiquer si vous souhaitez être bénévole.");
 
             RuleFor(p => p.AcceptMails).NotNull()
-                .WithMessage("AcceptMails field must be specified.");
+                .WithMessage("Veuillez indiquer si vous acceptez de recevoir nos emails.");
 
         }
     }
