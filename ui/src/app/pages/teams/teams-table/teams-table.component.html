@@ -23,6 +23,11 @@
                     Administration <span class="sort-icon">{{ getSortIcon('administration') }}</span>
                 </th>
                 <th>Paiement</th>
+                <th class="sortable" tabindex="0" role="columnheader"
+                    [attr.aria-sort]="getAriaSort('account')" (click)="sort('account')"
+                    (keydown)="onSortKeydown($event, 'account')">
+                    Compte <span class="sort-icon">{{ getSortIcon('account') }}</span>
+                </th>
             </tr>
         </thead>
         <tbody>
@@ -44,6 +49,11 @@
                 <td>
                     <span class="team-badge paid" *ngIf="team.isPaid">Payé</span>
                     <span class="team-badge unpaid" *ngIf="!team.isPaid">Non payé</span>
+                </td>
+                <td>
+                    <span class="team-badge paid" *ngIf="team.accountVerified">Activé</span>
+                    <span class="team-badge pending" *ngIf="!team.accountVerified && team.hasAccount">En attente</span>
+                    <span class="team-badge unpaid" *ngIf="!team.hasAccount">Aucun compte</span>
                 </td>
             </tr>
         </tbody>

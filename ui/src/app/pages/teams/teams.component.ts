@@ -130,6 +130,8 @@ export class TeamsComponent implements OnInit, AfterViewInit, OnDestroy {
 
   onAccountCreated(teamId: number): void {
     if (this.selectedTeam?.id === teamId) this.selectedTeam.hasAccount = true;
+    // Keeps the table's "Compte" column in step.
+    this.teams = this.teams.map(t => t.id === teamId ? { ...t, hasAccount: true } : t);
   }
 
   onBulkAccountsSent(teamIds: number[]): void {
