@@ -56,7 +56,7 @@ public class AnnouncementEmailFormattingTests
     {
         var html = MailService.BuildAnnouncementHtml("Alice", "Salut", Url);
 
-        Assert.Contains("Vous recevez cet email car vous êtes inscrit(e) à Hyrox Police 54.", html);
+        Assert.Contains("Vous recevez cet email car vous êtes inscrit(e) à Hyrolice 54.", html);
         Assert.Contains("Sport Challenge Police 54", html);
     }
 
@@ -66,7 +66,7 @@ public class AnnouncementEmailFormattingTests
         var text = MailService.BuildAnnouncementText("Alice", "Ligne 1\nLigne 2", Url);
 
         Assert.StartsWith("Bonjour Alice,\n\nLigne 1\nLigne 2\n\n", text);
-        Assert.Contains("Vous recevez cet email car vous êtes inscrit(e) à Hyrox Police 54.", text);
+        Assert.Contains("Vous recevez cet email car vous êtes inscrit(e) à Hyrolice 54.", text);
         Assert.EndsWith("Sport Challenge Police 54", text);
     }
 
@@ -79,7 +79,7 @@ public class AnnouncementEmailFormattingTests
         Assert.Contains(sentence, html);
         Assert.Contains("<a href=\"https://example.com/desabonnement?email=a%40example.com&amp;sig=abc\">Se désabonner</a>", html);
         var idx = html.IndexOf(sentence, StringComparison.Ordinal);
-        Assert.True(idx > html.IndexOf("Vous recevez cet email car vous êtes inscrit(e) à Hyrox Police 54.", StringComparison.Ordinal));
+        Assert.True(idx > html.IndexOf("Vous recevez cet email car vous êtes inscrit(e) à Hyrolice 54.", StringComparison.Ordinal));
         Assert.True(idx < html.IndexOf("Sport Challenge Police 54", StringComparison.Ordinal));
     }
 
@@ -101,7 +101,7 @@ public class AnnouncementEmailFormattingTests
 
         Assert.Equal(
             "<p>Bonjour Alice,</p><p>Salut</p>" +
-            "<p style=\"color:#666;font-size:12px\">Vous recevez cet email car vous êtes inscrit(e) à Hyrox Police 54.</p>" +
+            "<p style=\"color:#666;font-size:12px\">Vous recevez cet email car vous êtes inscrit(e) à Hyrolice 54.</p>" +
             "<p style=\"color:#666;font-size:12px\">Vous ne souhaitez plus recevoir d'emails sur nos prochaines éditions ? " +
             "<a href=\"https://example.com/desabonnement?email=a%40example.com&amp;sig=abc\">Se désabonner</a></p>" +
             "<p>Sport Challenge Police 54</p>",

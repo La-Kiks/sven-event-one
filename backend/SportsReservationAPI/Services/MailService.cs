@@ -61,7 +61,7 @@ public class MailService
         return SendEmailAsync(toEmail, toName, "Réinitialisation de votre mot de passe - Sport Challenge Police 54", text, html);
     }
 
-    private const string AnnouncementFooter = "Vous recevez cet email car vous êtes inscrit(e) à Hyrox Police 54.";
+    private const string AnnouncementFooter = "Vous recevez cet email car vous êtes inscrit(e) à Hyrolice 54.";
     private const string UnsubscribeSentence = "Vous ne souhaitez plus recevoir d'emails sur nos prochaines éditions ?";
     private const string Signature = "Sport Challenge Police 54";
     private static readonly Regex UrlPattern = new(@"https?://[^\s<]+", RegexOptions.Compiled);

@@ -1,6 +1,6 @@
 ---
-name: Hyrox Police 54
-description: A tactical, high-contrast black/yellow registration system for a police-organized Hyrox duo competition.
+name: Hyrolice 54
+description: A tactical, high-contrast black/yellow registration system for a police-organized duo fitness race.
 colors:
   hazard-yellow: "#ffed00"
   void-black: "#000000"
@@ -90,7 +90,7 @@ components:
     rounded: "{rounded.sharp}"
 ---
 
-# Design System: Hyrox Police 54
+# Design System: Hyrolice 54
 
 ## Overview
 
