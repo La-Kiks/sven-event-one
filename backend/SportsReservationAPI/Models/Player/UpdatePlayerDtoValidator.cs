@@ -28,7 +28,7 @@ namespace SportsReservationAPI.Models.Player
 
             RuleFor(p => p.PhoneNumber)
                 .NotEmpty().WithMessage("Le numéro de téléphone est obligatoire.")
-                .Matches(@"^\+?[1-9]\d{1,14}$").WithMessage("Le numéro de téléphone n'est pas valide.");
+                .Must(PhoneNumbers.IsValid).WithMessage("Le numéro de téléphone n'est pas valide.");
 
             RuleFor(p => p.Category)
                 .NotEmpty().WithMessage("La catégorie est obligatoire.")
