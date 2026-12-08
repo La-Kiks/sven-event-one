@@ -3,7 +3,13 @@ import { CommonModule } from '@angular/common';
 import { TeamDto as Team } from '../../../models/team-dto';
 import { administrationLabel, categoryLabel } from '../team-labels';
 
-type SortField = 'name' | 'version' | 'administration' | 'category';
+type SortField = 'name' | 'version' | 'administration' | 'category' | 'account';
+
+// Ascending puts activated accounts first, then pending ones, then teams with no account.
+function accountRank(team: Team): number {
+  if (team.accountVerified) return 0;
+  return team.hasAccount ? 1 : 2;
+}
 
 // Sortable list of all teams. Selecting a row emits its id; the page opens the detail panel.
 @Component({
@@ -41,7 +47,9 @@ export class TeamsTableComponent implements OnChanges {
 
   private applySort(): void {
     this.sortedTeams = [...this.teams].sort((a, b) => {
-      const cmp = String(a[this.sortField]).localeCompare(String(b[this.sortField]));
+      const cmp = this.sortField === 'account'
+        ? accountRank(a) - accountRank(b)
+        : String(a[this.sortField]).localeCompare(String(b[this.sortField]));
       return this.sortDir === 'asc' ? cmp : -cmp;
     });
   }
