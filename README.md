@@ -1,6 +1,6 @@
 # Sport Challenge Police 54
 
-Registration site for a Hyrox-style team sports competition. Teams of 2 sign up, pay via Stripe, and get tracked by an event organizer through an admin panel.
+Registration site for a team fitness race (running plus workout stations). Teams of 2 sign up, pay via Stripe, and get tracked by an event organizer through an admin panel.
 
 ## Tech stack
 

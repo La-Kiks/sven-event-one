@@ -8,15 +8,15 @@ web
 
 ## Users
 
-Primary users are police and law-enforcement personnel (and affiliated guests) who register in duos for the "Hyrox Police 54" fitness competition, plus event organizers/admins who track registrations, payments, and player rosters. Registration is restricted to police/law-enforcement teams, not the general public.
+Primary users are police and law-enforcement personnel (and affiliated guests) who register in duos for the "Hyrolice 54" fitness competition, plus event organizers/admins who track registrations, payments, and player rosters. Registration is restricted to police/law-enforcement teams, not the general public.
 
 ## Product Purpose
 
-A registration and payment platform for "Hyrox Police 54," a Hyrox-style fitness competition (run + functional workout stations) held annually in September. Duos sign up, pay a 60€ team fee via Stripe, receive account activation by email, and can view/edit their team details until the event. Organizers track teams, players, and payment status from an admin view.
+A registration and payment platform for "Hyrolice 54," a fitness race (run + functional workout stations) held annually in September. Duos sign up, pay a 60€ team fee via Stripe, receive account activation by email, and can view/edit their team details until the event. Organizers track teams, players, and payment status from an admin view.
 
 ## Positioning
 
-A police-organized charity fitness event: proceeds/participation support Orphéopolis, a charity for police officers' orphans, distinguishing it from a purely competitive or commercial Hyrox event. The charity/community angle should inform messaging and CTA framing, not just "sign up for a race."
+A police-organized charity fitness event: proceeds/participation support Orphéopolis, a charity for police officers' orphans, distinguishing it from a purely competitive or commercial fitness race. The charity/community angle should inform messaging and CTA framing, not just "sign up for a race."
 
 ## Operating Context
 
@@ -36,7 +36,7 @@ A police-organized charity fitness event: proceeds/participation support Orphéo
 
 ## Brand Commitments
 
-- Event name: "Hyrox Police 54" (French copy: "Rendez-vous en Septembre").
+- Event name: "Hyrolice 54" (French copy: "Rendez-vous en Septembre").
 - Venue: Well & Fit, 113 Bd Emile Zola, 54520 Laxou.
 - Entry fee: 60€ per duo team.
 - Existing sponsor roster (logos in `ui/public/images/sponso-*`): BFM, Cops13, CrossFit Laxou, Fitness Park, Fitnrack, Intersport, MGP, Orphéopolis, RW, Well & Fit, FSPN, Police Nationale.
